@@ -1,0 +1,430 @@
+================================================================================
+DATA STRUCTURE DIAGRAMS FOR PARTS RISK SCORING SYSTEM
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ DIAGRAM 1: DATA SOURCE INTEGRATION                                      │
+└─────────────────────────────────────────────────────────────────────────┘
+
+                    ┌─────────────────────┐
+                    │  Elasticsearch      │
+                    │  Cluster            │
+                    └──────────┬──────────┘
+                                │
+                ┌───────────────┼───────────────┐
+                │               │               │
+        ┌───────▼──────┐ ┌──────▼──────┐ ┌─────▼──────┐
+        │ sales_       │ │ sales_      │ │ part_      │
+        │ history      │ │ backorders  │ │ receipts   │
+        │              │ │             │ │            │
+        │ • Date       │ │ • BackOrder │ │ • LeadTime │
+        │ • Location   │ │   DollarAmt │ │ • Supplier │
+        │ • PartNumber │ │ • Quantity  │ │ • DateRecvd│
+        │ • Quantity   │ │   BackOrder │ │ • Quantity │
+        │ • Type       │ │ • Location  │ │   Received │
+        │              │ │   Details   │ │            │
+        │              │ │ • Missing   │ │            │
+        │              │ │   Components│ │            │
+        │              │ │ • PO Details│ │            │
+        └──────┬───────┘ └──────┬──────┘ └─────┬──────┘
+               │                │               │
+               └────────┬───────┴───────────────┘
+                        │
+                        │ Aggregated Queries
+                        │
+        ┌───────────────▼───────────────────────┐
+        │      RISK SCORING ENGINE              │
+        │                                       │
+        │  ┌─────────────────────────────────┐ │
+        │  │ Part-Level Aggregations         │ │
+        │  │ • Group by PartNumber           │ │
+        │  │ • Calculate metrics per part    │ │
+        │  │ • Join across indices           │ │
+        │  └─────────────────────────────────┘ │
+        │                                       │
+        │  ┌─────────────────────────────────┐ │
+        │  │ Dimension Calculations          │ │
+        │  │ D1: Current Problem Severity    │ │
+        │  │ D2: Inventory Depletion Risk     │ │
+        │  │ D3: Supply Chain Risk           │ │
+        │  │ D4: Cascading Impact Risk       │ │
+        │  │ D5: Business Impact             │ │
+        │  └─────────────────────────────────┘ │
+        │                                       │
+        │  ┌─────────────────────────────────┐ │
+        │  │ Weighted Score Aggregation     │ │
+        │  │ Final Risk Score = Σ(Di × Wi)  │ │
+        │  └─────────────────────────────────┘ │
+        └───────────────┬───────────────────────┘
+                        │
+                        │ Risk Scores + Explanations
+                        │
+        ┌───────────────▼───────────────────────┐
+        │      risk_scores Index                │
+        │                                       │
+        │  • PartNumber                         │
+        │  • RiskScore                          │
+        │  • DimensionScores                     │
+        │  • Recommendations                    │
+        │  • LastUpdated                        │
+        └───────────────────────────────────────┘
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ DIAGRAM 2: RISK SCORING DIMENSIONS BREAKDOWN                             │
+└─────────────────────────────────────────────────────────────────────────┘
+
+                    ┌─────────────────────┐
+                    │   PART NUMBER       │
+                    │   (e.g., CUP14214)  │
+                    └──────────┬──────────┘
+                               │
+        ┌──────────────────────┼──────────────────────┐
+        │                      │                      │
+   ┌────▼────┐           ┌────▼────┐          ┌─────▼─────┐
+   │   D1    │           │   D2     │          │    D3     │
+   │ CURRENT │           │INVENTORY │          │  SUPPLY   │
+   │ PROBLEM │           │DEPLETION│          │  CHAIN    │
+   │SEVERITY │           │  RISK   │          │   RISK    │
+   │         │           │         │          │           │
+   │ Weight: │           │ Weight: │          │ Weight:   │
+   │  35%    │           │  22%    │          │   18%     │
+   │         │           │         │          │           │
+   │ Metrics:│           │ Metrics:│          │ Metrics:  │
+   │ • Back  │           │ • Days  │          │ • Lead    │
+   │   Order │           │   of    │          │   Time    │
+   │   Count │           │   Supply│          │ • Lead    │
+   │ • Back  │           │ • Trend │          │   Time    │
+   │   Order │           │ • Veloc │          │   Var     │
+   │   Value │           │   ity   │          │ • PO      │
+   │ • Fill  │           │ • Stock │          │   Cover   │
+   │   Rate  │           │   out   │          │ • Days    │
+   │ • Loc   │           │   Freq  │          │   Until   │
+   │   Affct │           │         │          │   Arrival │
+   └────┬────┘           └────┬────┘          └─────┬─────┘
+        │                     │                    │
+        └──────────────────────┼────────────────────┘
+                               │
+        ┌──────────────────────┼──────────────────────┐
+        │                      │                      │
+   ┌────▼────┐           ┌────▼────┐
+   │   D4    │           │   D5     │
+   │CASCADING│           │BUSINESS  │
+   │ IMPACT  │           │ IMPACT   │
+   │  RISK   │           │          │
+   │         │           │ Weight:  │
+   │ Weight: │           │  10%     │
+   │  15%    │           │          │
+   │         │           │ Metrics: │
+   │ Metrics:│           │ • Revenue│
+   │ • Kit   │           │   at Risk│
+   │   Dep   │           │ • Sell  │
+   │   end   │           │   Price │
+   │ • Comp  │           │ • Cust  │
+   │   Impact│           │   Segment│
+   │ • Miss  │           │          │
+   │   Comp  │           │          │
+   │   Count │           │          │
+   └────┬────┘           └─────┬────┘
+        │                      │
+        └──────────┬───────────┘
+                   │
+        ┌──────────▼───────────┐
+        │  WEIGHTED AGGREGATION│
+        │                      │
+        │  Final Score =       │
+        │  D1×0.35 + D2×0.22 + │
+        │  D3×0.18 + D4×0.15 + │
+        │  D5×0.10             │
+        │                      │
+        │  Risk Level:         │
+        │  • 0-3:   LOW        │
+        │  • 3-6:   MEDIUM     │
+        │  • 6-8:   HIGH       │
+        │  • 8-10:  CRITICAL   │
+        └──────────────────────┘
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ DIAGRAM 3: RISK CLASSIFICATION MATRIX                                    │
+└─────────────────────────────────────────────────────────────────────────┘
+
+                    INVENTORY DEPLETION RISK (D2)
+                            │
+                    LOW ◄───┼───► HIGH
+                            │
+        ┌───────────────────┼───────────────────┐
+        │                   │                   │
+    HIGH│                   │                   │
+        │                   │                   │
+CURRENT │     MEDIUM        │     CRITICAL      │
+PROBLEM │     RISK          │     RISK          │
+SEVERITY│                   │                   │
+  (D1)  │  • Some backorders│  • High backorders│
+        │  • Low inventory  │  • Very low inv   │
+        │  • Moderate lead │  • Long lead time │
+        │    time          │  • Multiple locs   │
+        │                   │    affected       │
+        │                   │                   │
+        ├───────────────────┼───────────────────┤
+        │                   │                   │
+     LOW│                   │                   │
+        │     LOW           │     HIGH          │
+        │     RISK          │     RISK          │
+        │                   │                   │
+        │  • No backorders  │  • No backorders  │
+        │  • Good inventory │  • Low inventory  │
+        │  • Short lead time│  • Long lead time │
+        │                   │  • Monitor closely│
+        │                   │                   │
+        └───────────────────┴───────────────────┘
+                            │
+                    LOW ◄───┼───► HIGH
+                            │
+                    INVENTORY DEPLETION RISK (D2)
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ DIAGRAM 4: CASCADING IMPACT RISK (BOM Dependencies)                     │
+└─────────────────────────────────────────────────────────────────────────┘
+
+                    KIT ASSEMBLY STRUCTURE
+                            │
+        ┌───────────────────┼───────────────────┐
+        │                   │                   │
+    ┌───▼───┐          ┌───▼───┐          ┌───▼───┐
+    │ KIT A │          │ KIT B │          │ KIT C │
+    │(12412)│          │(12500)│          │(12600)│
+    └───┬───┘          └───┬───┘          └───┬───┘
+        │                  │                  │
+        │ Components       │ Components       │ Components
+        │                  │                  │
+    ┌───┼───┐          ┌───┼───┐          ┌───┼───┐
+    │   │   │          │   │   │          │   │   │
+┌───▼──▼───▼──┐   ┌───▼──▼───▼──┐   ┌───▼──▼───▼──┐
+│ Component   │   │ Component   │   │ Component   │
+│ Parts:      │   │ Parts:      │   │ Parts:      │
+│             │   │             │   │             │
+│ • CUP14214  │   │ • CUP14214  │   │ • CUP15000  │
+│   (OIL      │   │   (OIL      │   │   (VALVE)   │
+│    COOLER)  │   │    COOLER)  │   │             │
+│             │   │             │   │ • CUP14214  │
+│ • CUP14300  │   │ • CUP14400  │   │   (OIL      │
+│   (FILTER)  │   │   (GASKET)  │   │    COOLER)  │
+│             │   │             │   │             │
+│ • CUP14500  │   │ • CUP14600  │   │ • CUP15100  │
+│   (SEAL)    │   │   (BOLT)    │   │   (HOSE)    │
+└─────────────┘   └─────────────┘   └─────────────┘
+        │                  │                  │
+        └──────────────────┼──────────────────┘
+                           │
+                           │ RISK ANALYSIS
+                           │
+        ┌──────────────────▼──────────────────┐
+        │  PART: CUP14214 (OIL COOLER)        │
+        │                                      │
+        │  Used in:                           │
+        │  • KIT A (12412)                    │
+        │  • KIT B (12500)                    │
+        │  • KIT C (12600)                    │
+        │                                      │
+        │  Cascading Impact Score:            │
+        │  • 3 kits affected if stockout      │
+        │  • High risk if missing             │
+        │                                      │
+        │  Current Status:                    │
+        │  • Missing in Location W6           │
+        │  • Causing KIT A backorders         │
+        │  • KIT B and KIT C at risk         │
+        └──────────────────────────────────────┘
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ DIAGRAM 5: TIME-BASED RISK PREDICTION                                    │
+└─────────────────────────────────────────────────────────────────────────┘
+
+                    INVENTORY LEVEL OVER TIME
+                            │
+        Quantity             │
+        Available            │
+            │                │
+        100 │                │
+            │     ╱───╲      │
+         80 │    ╱     ╲     │
+            │   ╱       ╲    │
+         60 │  ╱         ╲   │
+            │ ╱           ╲  │
+         40 │╱             ╲ │
+            │               ╲│
+         20 │                ╲
+            │                 ╲───
+          0 │───────────────────╲───►
+            └────────────────────────
+            Today    +5d    +10d   +15d   +20d
+                            │
+                            │ RISK ZONES
+                            │
+        ┌───────────────────┼───────────────────┐
+        │                   │                   │
+    SAFE│              WARNING│          CRITICAL│
+    ZONE│              ZONE  │          ZONE    │
+        │                   │                   │
+        │  • >30 days       │  • 10-30 days    │  • <10 days
+        │    supply         │    supply         │    supply
+        │  • Low risk       │  • Monitor       │  • Immediate
+        │  • Normal ops     │  • Consider PO   │    action
+        │                   │                   │  • Place PO
+        │                   │                   │    urgently
+        │                   │                   │
+        └───────────────────┴───────────────────┘
+                            │
+                    CALCULATION:
+                    Days of Supply = 
+                    QuantityAvailable / 
+                    (Avg Monthly Consumption / 30)
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ DIAGRAM 6: SUPPLY CHAIN RISK ASSESSMENT                                  │
+└─────────────────────────────────────────────────────────────────────────┘
+
+                    SUPPLY CHAIN TIMELINE
+                            │
+        Today                │
+        │                    │
+        ▼                    │
+    ┌────────┐              │
+    │Current │              │
+    │Inventory│             │
+    │  (50)   │             │
+    └────┬────┘             │
+         │                  │
+         │ Consumption:     │
+         │ 10 units/week    │
+         │                  │
+         ▼                  │
+    ┌────────┐              │
+    │ Week 1 │              │
+    │  (40)  │              │
+    └────┬────┘             │
+         │                  │
+         ▼                  │
+    ┌────────┐              │
+    │ Week 2 │              │
+    │  (30)  │              │
+    └────┬────┘             │
+         │                  │
+         ▼                  │
+    ┌────────┐              │
+    │ Week 3 │              │
+    │  (20)  │              │
+    └────┬────┘             │
+         │                  │
+         ▼                  │
+    ┌────────┐              │
+    │ Week 4 │              │
+    │  (10)  │              │
+    └────┬────┘             │
+         │                  │
+         │ ⚠️ STOCKOUT RISK │
+         │                  │
+         ▼                  │
+    ┌────────┐              │
+    │ Week 5 │              │
+    │   (0)  │  ⚠️ STOCKOUT │
+    └────────┘              │
+                            │
+        ┌───────────────────┼───────────────────┐
+        │                   │                   │
+    ┌───▼───┐          ┌───▼───┐          ┌───▼───┐
+    │  PO   │          │  PO   │          │  PO   │
+    │  #1   │          │  #2   │          │  #3   │
+    │       │          │       │          │       │
+    │Status:│          │Status:│          │Status:│
+    │Open   │          │Open   │          │None   │
+    │       │          │       │          │       │
+    │Qty:   │          │Qty:   │          │       │
+    │100    │          │50     │          │       │
+    │       │          │       │          │       │
+    │ETA:   │          │ETA:   │          │       │
+    │Week 6 │          │Week 8 │          │       │
+    │       │          │       │          │       │
+    │Lead:  │          │Lead:  │          │       │
+    │30 days│          │45 days│          │       │
+    └───┬───┘          └───┬───┘          └───────┘
+        │                  │
+        └────────┬──────────┘
+                 │
+        ┌────────▼────────┐
+        │ RISK ASSESSMENT │
+        │                 │
+        │ • Gap: Week 5-6 │
+        │   (1 week)      │
+        │ • PO #1 arrives │
+        │   just in time  │
+        │ • Risk: MEDIUM  │
+        │   (if PO delayed│
+        │    = CRITICAL)  │
+        └─────────────────┘
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ DIAGRAM 7: MULTI-DIMENSIONAL RISK SCORE VISUALIZATION                    │
+└─────────────────────────────────────────────────────────────────────────┘
+
+                    PART: CUP14214 (OIL COOLER)
+                            │
+        ┌───────────────────┼───────────────────┐
+        │                   │                   │
+    ┌───▼───────────────────▼───────────────────▼───┐
+    │                                                 │
+    │  DIMENSION SCORES (0-10 scale)                 │
+    │                                                 │
+    │  D1: Current Problem Severity                   │
+    │  ████████████░░░░░░░░  8.5/10                  │
+    │  └─ Active backorders: $12K, 3 locations       │
+    │                                                 │
+    │  D2: Inventory Depletion Risk                   │
+    │  ██████████░░░░░░░░░░  7.2/10                  │
+    │  └─ 5 days supply, declining trend             │
+    │                                                 │
+    │  D3: Supply Chain Risk                         │
+    │  █████████░░░░░░░░░░░  6.8/10                  │
+    │  └─ 45 day lead time, high variance           │
+    │                                                 │
+    │  D4: Cascading Impact Risk                     │
+    │  ███░░░░░░░░░░░░░░░░░  3.1/10                  │
+    │  └─ Used in 2 kits, not critical              │
+    │                                                 │
+    │  D5: Business Impact                            │
+    │  █████░░░░░░░░░░░░░░░  4.5/10                  │
+    │  └─ Medium value, domestic focus               │
+    │                                                 │
+    └─────────────────────────────────────────────────┘
+                            │
+                            │ Weighted Calculation
+                            │
+        ┌───────────────────▼───────────────────┐
+        │  FINAL RISK SCORE                      │
+        │                                        │
+        │  = (8.5 × 0.35) + (7.2 × 0.22) +      │
+        │    (6.8 × 0.18) + (3.1 × 0.15) +      │
+        │    (4.5 × 0.10)                        │
+        │                                        │
+        │  = 2.975 + 1.584 + 1.224 +             │
+        │    0.465 + 0.45                        │
+        │                                        │
+        │  = 6.70                                │
+        │                                        │
+        │  ████████████░░░░░░░░  6.70/10        │
+        │                                        │
+        │  RISK LEVEL: HIGH                      │
+        │                                        │
+        │  Recommendation:                       │
+        │  Place immediate PO - stockout         │
+        │  expected in 5 days                    │
+        └────────────────────────────────────────┘
+
+================================================================================
+END OF DIAGRAMS
+================================================================================

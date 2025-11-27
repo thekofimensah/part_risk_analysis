@@ -1,0 +1,5 @@
+I can only work between 14-20 hours per week on this.
+Rate is 50$ per hour from the clients point of view
+Upwork takes 10%, the rest has to be converted to euros.
+As of time of writing, 23rd of nov 2025, that means 39 euros per hour are payed to me.
+Recommendations for agentic workflow best practices or corrections are always welcome in a separate output file marked "agentic improvement suggestions". This should be very very short, preferably not repeat itself and prioritize current setup or prompting mistakes I made.
