@@ -1,0 +1,219 @@
+# ELK Queries Playground
+
+**Purpose**: This file is for testing and iterating on individual queries. Queries here are experimental and may be broken or incomplete. Once validated, they can be moved to `elk_queries.md`.
+
+**Workflow**:
+1. Add a query below with a description of what you're testing
+2. Test it manually in Kibana/Elasticsearch
+3. Provide feedback on results or errors
+4. Iterate on adjustments based on feedback
+5. Once validated, move to `elk_queries.md`
+
+---
+
+## Current Test Query
+
+### Query Description
+I want each continuous stockout period per part per location with start date and duration in days. Example: If there's a 7-day stockout in June and a 10-day stockout in October, I want 2 separate entries.
+
+### Query
+```
+GET qoh_history/_search
+{
+  "size": 0,
+  "aggs": {
+    "by_part": {
+      "terms": {
+        "field": "PartNumber.keyword",
+        "size": 10
+      },
+      "aggs": {
+        "by_location": {
+          "terms": {
+            "field": "LocationDetails.Location.keyword",
+            "size": 100
+          },
+          "aggs": {
+            "stockout_days": {
+              "filter": {
+                "range": {
+                  "LocationDetails.QuantityAvailable": {
+                    "lte": -1
+                  }
+                }
+              },
+              "aggs": {
+                "stockout_timeline": {
+                  "date_histogram": {
+                    "field": "DateTimeUpdated",
+                    "calendar_interval": "1d",
+                    "min_doc_count": 1,
+                    "order": {
+                      "_key": "asc"
+                    }
+                  },
+                  "aggs": {
+                    "period_start_date": {
+                      "min": {
+                        "field": "DateTimeUpdated"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "has_stockouts": {
+              "bucket_selector": {
+                "buckets_path": {
+                  "stockout_count": "stockout_days._count"
+                },
+                "script": "params.stockout_count > 1"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+**Post-processing required**: Elasticsearch cannot identify consecutive periods directly. You need to process the `stockout_timeline.buckets` array to:
+1. Iterate through daily buckets in order
+2. Identify gaps (when `key` difference > 1 day = 86400000 ms)
+3. Group consecutive days into periods
+4. Calculate duration = count of consecutive days
+5. Use `period_start_date` as the start date for each period
+
+**Example Python logic**:
+```python
+def identify_periods(buckets):
+    periods = []
+    current_period = None
+    
+    for bucket in buckets:
+        date = bucket['key']  # timestamp in ms
+        if current_period is None:
+            # Start new period
+            current_period = {
+                'start_date': bucket['period_start_date']['value_as_string'],
+                'start_timestamp': date,
+                'days': 1
+            }
+        elif date - current_period['start_timestamp'] == (current_period['days'] * 86400000):
+            # Consecutive day - extend period
+            current_period['days'] += 1
+        else:
+            # Gap detected - save current period and start new one
+            periods.append(current_period)
+            current_period = {
+                'start_date': bucket['period_start_date']['value_as_string'],
+                'start_timestamp': date,
+                'days': 1
+            }
+    
+    # Don't forget the last period
+    if current_period:
+        periods.append(current_period)
+    
+    return periods
+```
+
+### Test Results / Feedback
+[Add your observations, errors, or results here]
+
+### Notes:
+- **Goal**: Get each continuous stockout period with start date and duration (e.g., "June 1-7 (7 days)" and "October 10-19 (10 days)" as separate entries)
+- **Limitation**: Elasticsearch cannot automatically identify consecutive periods - it only provides daily buckets
+- **Solution**: Query provides daily buckets in chronological order; post-process to identify consecutive periods
+- **Query approach**: 
+  - Filter for stockouts (`QuantityAvailable <= 0`)
+  - Group by part, then by location
+  - Use date_histogram with `calendar_interval: "1d"` to get daily buckets
+  - Order buckets ascending by date
+  - Each bucket represents one day of stockout
+  - Post-process to group consecutive days into periods
+
+**What the query returns:**
+- `stockout_timeline.buckets[]` - array of daily buckets, ordered chronologically
+- Each bucket has `key` (timestamp) and `period_start_date` (min DateTimeUpdated for that day)
+- Consecutive buckets with `key` difference = 86400000ms (1 day) = same period
+- Gap > 1 day = new period starts
+
+**Post-processing steps:**
+1. Iterate through `stockout_timeline.buckets` in order
+2. Check if `current_bucket.key - previous_bucket.key == 86400000` (consecutive)
+3. If consecutive: extend current period, increment day count
+4. If gap: save current period (start_date, duration), start new period
+5. Final result: Array of periods with `{start_date, duration_days}` for each part-location combination
+
+### Test Results / Feedback
+**Previous issue**: The nested aggregation returned `doc_count: 0` because `LocationDetails` is NOT mapped as a nested type in Elasticsearch. It's just a regular array field.
+
+**What the results meant:**
+- `by_part` found documents (103 docs per part) ✓
+- `by_location` with nested aggregation found 0 documents ✗ (because LocationDetails isn't nested)
+- Empty buckets because nested aggregation doesn't work on regular arrays
+
+**Solution**: Updated query to use `terms` aggregation directly on `LocationDetails.Location.keyword` instead of nested aggregation.
+
+---
+
+## Kibana Search Bar: Array Indexing
+
+### Question: How to filter for a specific array element by index (e.g., element 5)?
+
+**Answer**: Elasticsearch/Kibana does NOT support direct array indexing in queries. Here are alternatives:
+
+**Option 1: Use location name instead of index** (Recommended)
+```
+PartNumber:AAE950630 AND LocationDetails.Location:L9 AND LocationDetails.QuantityAvailable <= 0
+```
+
+**Option 2: Script query** (Dev Tools only, not search bar)
+```json
+{
+  "query": {
+    "script": {
+      "script": {
+        "source": """
+          if (params._source.LocationDetails != null && 
+              params._source.LocationDetails.length > 5) {
+            return params._source.LocationDetails[5].QuantityAvailable <= 0;
+          }
+          return false;
+        """
+      }
+    }
+  }
+}
+```
+
+**Option 3: Runtime field** (Elasticsearch 7.11+)
+```json
+{
+  "runtime_mappings": {
+    "qty_at_index_5": {
+      "type": "long",
+      "script": {
+        "source": """
+          if (params._source.LocationDetails != null && 
+              params._source.LocationDetails.length > 5) {
+            emit(params._source.LocationDetails[5].QuantityAvailable);
+          }
+        """
+      }
+    }
+  },
+  "query": {
+    "range": {
+      "qty_at_index_5": {"lte": 0}
+    }
+  }
+}
+```
+
+**Why array indexing doesn't work:**
+- Elasticsearch arrays are stored as flattened values
+- No guaranteed order preservation in queries
+- Use location identifiers (Location field) instead of array indices

@@ -351,6 +351,11 @@ Tracks inventory levels for each part at each location since August 2025. Use th
 
 **LocationDetails:** Array of inventory details broken down by location (see LocationDetails section below).
 
+**⚠️ Elasticsearch Mapping Note**: `LocationDetails` is stored as a regular array field, NOT as a nested type. This means:
+- Nested aggregations will not work (return 0 documents)
+- Use direct field access: `LocationDetails.Location.keyword`, `LocationDetails.QuantityAvailable`, etc.
+- Use `terms` aggregation on `LocationDetails.Location.keyword` to group by location
+
 ### LocationDetails (Array Fields)
 
 **Location:** Location code.
