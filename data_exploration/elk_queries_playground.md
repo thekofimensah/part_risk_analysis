@@ -14,7 +14,7 @@
 ## Current Test Query
 
 ### Query Description
-I want each continuous stockout period per part per location with start date and duration in days. Example: If there's a 7-day stockout in June and a 10-day stockout in October, I want 2 separate entries.
+filter for buckets with docs > 0
 
 ### Query
 ```
@@ -25,16 +25,16 @@ GET qoh_history/_search
     "by_part": {
       "terms": {
         "field": "PartNumber.keyword",
-        "size": 10
+        "size": 100
       },
       "aggs": {
         "by_location": {
           "terms": {
             "field": "LocationDetails.Location.keyword",
-            "size": 100
+            "size": 10
           },
           "aggs": {
-            "stockout_days": {
+            "location_stockout_check": {
               "filter": {
                 "range": {
                   "LocationDetails.QuantityAvailable": {
@@ -43,31 +43,40 @@ GET qoh_history/_search
                 }
               },
               "aggs": {
-                "stockout_timeline": {
+                "by_date": {
                   "date_histogram": {
                     "field": "DateTimeUpdated",
                     "calendar_interval": "1d",
-                    "min_doc_count": 1,
-                    "order": {
-                      "_key": "asc"
-                    }
+                    "min_doc_count": 1
                   },
                   "aggs": {
-                    "period_start_date": {
-                      "min": {
-                        "field": "DateTimeUpdated"
+                    "stockout_count": {
+                      "filter": {
+                        "range": {
+                          "LocationDetails.QuantityAvailable": {
+                            "lte": -1
+                          }
+                        }
+                      }
+                    },
+                    "filter_stockout_days": {
+                      "bucket_selector": {
+                        "buckets_path": {
+                          "stockouts": "stockout_count._count"
+                        },
+                        "script": "params.stockouts > 0"
                       }
                     }
                   }
                 }
               }
             },
-            "has_stockouts": {
+            "filter_locations_with_stockouts": {
               "bucket_selector": {
                 "buckets_path": {
-                  "stockout_count": "stockout_days._count"
+                  "stockout_docs": "location_stockout_check._count"
                 },
-                "script": "params.stockout_count > 1"
+                "script": "params.stockout_docs > 0"
               }
             }
           }
@@ -77,6 +86,11 @@ GET qoh_history/_search
   }
 }
 ```
+
+**Note**: The issue is that `LocationDetails` is an array, so when a document has stockouts in one location, the `terms` aggregation on `LocationDetails.Location.keyword` will still show all locations from that document's array. The `location_stockout_check` filter helps, but it checks if ANY location in the array has stockouts, not necessarily the specific location in the bucket.
+
+**Alternative approach** (if the above still shows all locations):
+Since we can't easily filter by specific location in an array, you may need to post-process the results to only keep location buckets where `location_stockout_check._count > 0` AND where the location actually appears in stockout documents.
 
 **Post-processing required**: Elasticsearch cannot identify consecutive periods directly. You need to process the `stockout_timeline.buckets` array to:
 1. Iterate through daily buckets in order
