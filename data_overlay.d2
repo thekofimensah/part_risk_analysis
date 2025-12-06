@@ -1,0 +1,44 @@
+# Data Overlay - Parts Risk Scoring System
+
+# Data Sources (Elasticsearch Indices)
+qoh_history: {
+  label: "qoh_history\n(Elasticsearch Index)"
+  style.fill: "#e1f5ff"
+  style.stroke: "#01579b"
+}
+
+sales_backorders: {
+  label: "sales_backorders\n(Elasticsearch Index)"
+  style.fill: "#e1f5ff"
+  style.stroke: "#01579b"
+}
+
+# Assets - Inventory Group
+latest_inventory: {
+  label: "latest_inventory\n(group: inventory)\nLoads latest inventory snapshots"
+  style.fill: "#fff3e0"
+  style.stroke: "#e65100"
+  shape: rectangle
+}
+
+# Assets - Dimensions Group
+parts_out_of_stock: {
+  label: "parts_out_of_stock\n(group: dimensions)\nCalculates stockout status"
+  style.fill: "#f3e5f5"
+  style.stroke: "#4a148c"
+  shape: rectangle
+}
+
+# Assets - Backorders Group
+current_backorders: {
+  label: "current_backorders\n(group: backorders)\nLoads current backorder data"
+  style.fill: "#e8f5e9"
+  style.stroke: "#1b5e20"
+  shape: rectangle
+}
+
+# Data Flow
+qoh_history -> latest_inventory: "loads"
+latest_inventory -> parts_out_of_stock: "depends on"
+sales_backorders -> current_backorders: "loads"
+
