@@ -104,7 +104,7 @@ sb_Location: {
 }
 
 sb_BackOrderDollarAmount: {
-  label: "BackOrderDollarAmount\n⚠️ May be string or numeric\nRevenue at risk"
+  label: "BackOrderDollarAmount\n⚠️ Stored as text\n(may require parsing)\nRevenue at risk"
   style.fill: "#c8e6c9"
   style.stroke: "#2e7d32"
 }
@@ -128,7 +128,7 @@ sb_QuantityBackOrdered: {
 }
 
 sb_SellPrice: {
-  label: "SellPrice\n⚠️ May be string or numeric\nCurrent selling price"
+  label: "SellPrice\n⚠️ Stored as text\n(may require parsing)\nCurrent selling price"
   style.fill: "#c8e6c9"
   style.stroke: "#2e7d32"
 }
@@ -146,7 +146,7 @@ sb_KitPartNumber: {
 }
 
 sb_LocationDetails_MissingComponents: {
-  label: "LocationDetails.MissingComponents.PartNumber\n⚠️ Nested array\nMissing kit components"
+  label: "LocationDetails.MissingComponents.PartNumber\n⚠️ NOT nested\n(regular object/array)\nMissing kit components"
   style.fill: "#c8e6c9"
   style.stroke: "#2e7d32"
 }
@@ -214,7 +214,7 @@ pr_Location: {
 }
 
 pr_PartLeadTime: {
-  label: "PartLeadTime\n⚠️ Recalculated nightly\n(last 3 receipts, up to 3 years)\nMay be string or numeric"
+  label: "PartLeadTime\n⚠️ Recalculated nightly\n(last 3 receipts, up to 3 years)\nNumeric (long type)"
   style.fill: "#ffe0b2"
   style.stroke: "#e65100"
 }

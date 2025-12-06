@@ -162,14 +162,14 @@ def identify_periods(buckets):
 5. Final result: Array of periods with `{start_date, duration_days}` for each part-location combination
 
 ### Test Results / Feedback
-**Note**: `LocationDetails` in `qoh_history` **is** mapped as a nested type in Elasticsearch, so nested aggregations should work correctly.
+**Note**: `LocationDetails` in `qoh_history` **is** mapped as a nested type in Elasticsearch, so nested aggregations should work correctly. However, if you see 0 documents, check your query structure - nested aggregations require proper nesting path.
 
 **What the results meant:**
 - `by_part` found documents (103 docs per part) ✓
-- `by_location` with nested aggregation found 0 documents ✗ (because LocationDetails isn't nested)
-- Empty buckets because nested aggregation doesn't work on regular arrays
+- `by_location` with nested aggregation should work (LocationDetails is nested in qoh_history)
+- If you see 0 documents, verify the nested aggregation path is correct
 
-**Solution**: Updated query to use `terms` aggregation directly on `LocationDetails.Location.keyword` instead of nested aggregation.
+**Note**: `sales_backorders.LocationDetails` is **NOT nested** (regular object/array), so nested aggregations won't work there - use direct field access instead.
 
 ---
 

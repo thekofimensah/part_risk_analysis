@@ -19,11 +19,11 @@ Curated list of ELK fields that support the 5 risk scoring dimensions defined in
 #### Fields from `sales_backorders`:
 - `PartNumber`: Canonical identifier for grouping backorders by part
 - `Location`: Shipping/fulfillment node experiencing the shortage (location-specific)
-- `BackOrderDollarAmount`: Revenue at risk per backorder event (may be string or numeric)
-- `OrderFillRate`: Percent of demand satisfied per order (low = high severity)
+- `BackOrderDollarAmount`: Revenue at risk per backorder event (stored as text, may contain numeric values requiring parsing)
+- `OrderFillRate`: Percent of demand satisfied per order (float type, low = high severity)
 - `CustomerType`: Customer segment for prioritizing impact
-- `QuantityBackOrdered`: Absolute units missing; core shortage magnitude
-- `SellPrice`: Current selling price (used for value calculations)
+- `QuantityBackOrdered`: Absolute units missing; core shortage magnitude (long type)
+- `SellPrice`: Current selling price (stored as text, may contain numeric values requiring parsing)
 
 #### Fields from `qoh_history`:
 - `DateTimeUpdated`: Snapshot timestamp for current inventory positions
@@ -83,16 +83,16 @@ Curated list of ELK fields that support the 5 risk scoring dimensions defined in
 #### Fields from `part_receipts`:
 - `PartNumber`: Identifier for grouping receipts by part
 - `Location`: Location code for location-specific supply chain analysis
-- `PartLeadTime`: Rolling average lead time per part-supplier pair (may be string or numeric)
+- `PartLeadTime`: Rolling average lead time per part-supplier pair (long type, numeric)
 - `Supplier`: Internal supplier code for benchmarking and reliability scoring
 - `SupplierName`: Supplier name for reporting
 - `DateReleased`: Purchase-order start date; lead-time baseline
 - `DateReceived`: Actual receipt date to compute realized lead time
-- `QuantityOrdered`: Ordered units; normalizes partial receipts
-- `QuantityReceived`: Units received per event
-- `QuantityRemaining`: Outstanding units still expected (for PO coverage)
+- `QuantityOrdered`: Ordered units; normalizes partial receipts (long type)
+- `QuantityReceived`: Units received per event (long type)
+- `QuantityRemaining`: Outstanding units still expected (for PO coverage, long type)
 - `PONumber`: Purchase-order identifier for auditing
-- `SupplierLeadTime`: Supplier-quoted lead time for expectation vs. reality checks
+- `SupplierLeadTime`: Supplier-quoted lead time for expectation vs. reality checks (long type, may be empty)
 
 #### Fields from `sales_backorders`:
 - `Location`: Location where backorder occurred (for location-specific PO analysis)
@@ -149,8 +149,8 @@ Curated list of ELK fields that support the 5 risk scoring dimensions defined in
 #### Fields from `sales_backorders`:
 - `PartNumber`: Identifier for grouping revenue impact by part
 - `Location`: Location where backorder occurred (location-specific revenue impact)
-- `BackOrderDollarAmount`: Revenue at risk per backorder event (may be string or numeric)
-- `SellPrice`: Current selling price (may be string or numeric)
+- `BackOrderDollarAmount`: Revenue at risk per backorder event (stored as text, may contain numeric values requiring parsing)
+- `SellPrice`: Current selling price (stored as text, may contain numeric values requiring parsing)
 - `CustomerType`: Customer segment for prioritizing business impact
 
 #### Fields from `sales_history`:
@@ -161,8 +161,8 @@ Curated list of ELK fields that support the 5 risk scoring dimensions defined in
 - `Date`: Month-end timestamp for trend analysis
 
 **Note**: Full revenue history not available. Using:
-- `SellPrice` from backorders (current pricing)
-- `BackOrderDollarAmount` (current revenue at risk)
+- `SellPrice` from backorders (current pricing, stored as text - may require parsing)
+- `BackOrderDollarAmount` (current revenue at risk, stored as text - may require parsing)
 - Consumption patterns from `sales_history` (proxy for historical revenue)
 
 ---
@@ -251,7 +251,7 @@ While `sales_backorders` only contains current point-in-time data, historical ba
 - Use nested aggregations for proper location-specific analysis: `"nested": {"path": "LocationDetails"}`
 - Direct field access (`LocationDetails.Location.keyword`) also works but may flatten across array elements
 - Example nested aggregation: `"nested": {"path": "LocationDetails"}` with inner aggregations on `LocationDetails.Location.keyword`
-- This differs from `sales_backorders.LocationDetails` which may behave differently (verify before using)
+- **Note**: In `sales_backorders`, `LocationDetails` is **NOT nested** (it's a regular object/array field), so nested aggregations may not work the same way
 
 ---
 

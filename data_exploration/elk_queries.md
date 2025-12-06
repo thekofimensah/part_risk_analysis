@@ -31,7 +31,7 @@ Queries to validate data distribution and time-based availability for the 5 risk
   ```
 - Direct field access (`LocationDetails.Location.keyword`) also works but may flatten across array elements
 
-**Note**: `sales_backorders.LocationDetails` may behave differently - verify before using nested aggregations there.
+**Note**: `sales_backorders.LocationDetails` is **NOT nested** (it's a regular object/array field), so nested aggregations may not work the same way as with `qoh_history.LocationDetails`. Use direct field access instead.
 
 ## Dimension 1: Current Problem Severity
 

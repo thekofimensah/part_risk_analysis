@@ -1,0 +1,102 @@
+{
+  "part_receipts": {
+    "mappings": {
+      "properties": {
+        "DateReceived": {
+          "type": "date"
+        },
+        "DateReleased": {
+          "type": "date"
+        },
+        "DaysSinceFirstReceipt": {
+          "type": "long"
+        },
+        "Location": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "PONumber": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "POType": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "PartLeadTime": {
+          "type": "long"
+        },
+        "PartNumber": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "PreviousQuantityReceived": {
+          "type": "long"
+        },
+        "PreviousReceiptCount": {
+          "type": "long"
+        },
+        "QuantityOrdered": {
+          "type": "long"
+        },
+        "QuantityReceived": {
+          "type": "long"
+        },
+        "QuantityRemaining": {
+          "type": "long"
+        },
+        "SKU": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "Supplier": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "SupplierLeadTime": {
+          "type": "long"
+        },
+        "SupplierName": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        }
+      }
+    }
+  }
+}
+

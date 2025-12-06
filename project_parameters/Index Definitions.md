@@ -103,7 +103,7 @@ Captures parts that could not be shipped to customers on the invoice date. This 
 
 ### Field Definitions
 
-**BackOrderDollarAmount:** Total value of backordered quantity (QuantityBackOrdered × SellPrice).
+**BackOrderDollarAmount:** Total value of backordered quantity (QuantityBackOrdered × SellPrice). Stored as text type (may contain numeric values requiring parsing).
 
 **BilltoAccount:** Customer account number for billing.
 
@@ -137,7 +137,7 @@ Captures parts that could not be shipped to customers on the invoice date. This 
 
 **LocationDetails:** Array of inventory information for the part across all locations. Each element represents one location's inventory snapshot (see LocationDetails section below).
 
-**OrderFillRate:** Percentage of the order fulfilled in this shipment, expressed as a decimal (0.50 = 50%).
+**OrderFillRate:** Percentage of the order fulfilled in this shipment, expressed as a decimal (0.50 = 50%). Stored as float type.
 
 **OrderNumber:** Sales order number. Note: Order numbers can repeat over time if orders are partially shipped. Order numbers are unique by location only, so the same order number may appear for different locations with different customers.
 
@@ -162,7 +162,7 @@ Captures parts that could not be shipped to customers on the invoice date. This 
 
 **RegionName:** Name of the sales region.
 
-**SellPrice:** Selling price per unit.
+**SellPrice:** Selling price per unit. Stored as text type (may contain numeric values requiring parsing).
 
 **ShiptoAccount:** Customer account number that placed the order (may be same as BilltoAccount).
 
@@ -229,7 +229,7 @@ Tracks inventory received from suppliers. Use this index to understand lead time
 ### Assumptions
 
 - **Unique identifier**: PO + PartNumber (one PO can contain multiple parts, one part can appear on multiple POs)
-- **PartLeadTime**: Recalculated nightly as the average of the last 3 receipts from the current supplier, looking back up to 3 years. May or may not be reliable
+- **PartLeadTime**: Recalculated nightly as the average of the last 3 receipts from the current supplier, looking back up to 3 years. Stored as numeric type (long). May or may not be reliable
 - Lead time measures days between order release and receipt
 
 ### Sample Document
@@ -274,7 +274,7 @@ Tracks inventory received from suppliers. Use this index to understand lead time
 
 **Location:** Receiving location code.
 
-**PartLeadTime:**\* Average lead time in days for this part from this supplier, based on the last 3 receipts (up to 3 years back). Automatically recalculated nightly.
+**PartLeadTime:**\* Average lead time in days for this part from this supplier, based on the last 3 receipts (up to 3 years back). Automatically recalculated nightly. Stored as numeric type (long).
 
 **PartNumber:** Part number received.
 
@@ -298,7 +298,7 @@ Tracks inventory received from suppliers. Use this index to understand lead time
 
 **SupplierName:** Supplier name.
 
-**SupplierLeadTime:**\* Lead time provided by the supplier (may be empty).
+**SupplierLeadTime:**\* Lead time provided by the supplier (may be empty). Stored as numeric type (long).
 
 ---
 
