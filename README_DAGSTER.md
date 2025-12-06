@@ -35,8 +35,8 @@ pip install -r requirements.txt
 ```bash
 export ELASTICSEARCH_HOST=your-host
 export ELASTICSEARCH_PORT=9200
-export ELASTICSEARCH_USERNAME=your-username  # optional
-export ELASTICSEARCH_PASSWORD=your-password  # optional
+export ELK_ES_USERNAME=your-username  # required if authentication needed
+export ELK_ES_PASSWORD=your-password  # required if authentication needed
 ```
 
 3. Run Dagster UI:

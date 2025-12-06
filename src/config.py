@@ -13,7 +13,12 @@ if not LOGGER.handlers:
 
 
 class ElasticsearchConfig:
-    """Elasticsearch connection configuration."""
+    """Elasticsearch connection configuration.
+
+    Reads credentials from environment variables:
+    - ELK_ES_USERNAME: Elasticsearch username
+    - ELK_ES_PASSWORD: Elasticsearch password
+    """
 
     def __init__(
         self,
@@ -28,23 +33,42 @@ class ElasticsearchConfig:
         Args:
             host: Elasticsearch host. Defaults to env var ELASTICSEARCH_HOST.
             port: Elasticsearch port. Defaults to env var ELASTICSEARCH_PORT or 9200.
-            username: Username. Defaults to env var ELASTICSEARCH_USERNAME.
-            password: Password. Defaults to env var ELASTICSEARCH_PASSWORD.
+            username: Username. If None, reads from ELK_ES_USERNAME env var.
+            password: Password. If None, reads from ELK_ES_PASSWORD env var.
             use_ssl: Whether to use SSL. Defaults to True.
         """
         self.host = host or os.getenv("ELASTICSEARCH_HOST", "localhost")
         self.port = int(port or os.getenv("ELASTICSEARCH_PORT", "9200"))
-        self.username = username or os.getenv("ELASTICSEARCH_USERNAME")
-        self.password = password or os.getenv("ELASTICSEARCH_PASSWORD")
+        # Always read from environment variables if not explicitly provided
+        self.username = username if username is not None else os.getenv("ELK_ES_USERNAME")
+        self.password = password if password is not None else os.getenv("ELK_ES_PASSWORD")
         self.use_ssl = use_ssl
 
-    def to_dict(self) -> dict[str, str | int | bool]:
-        """Convert config to dictionary for Elasticsearch client."""
-        config: dict[str, str | int | bool] = {
-            "hosts": [{"host": self.host, "port": self.port}],
-            "use_ssl": self.use_ssl,
+    def to_dict(self) -> dict[str, str | list[str] | tuple[str, str] | bool]:
+        """Convert config to dictionary for Elasticsearch client.
+
+        Returns:
+            Configuration dictionary compatible with elasticsearch-py 8.x.
+        """
+        # Build URL with scheme based on SSL setting
+        scheme = "https" if self.use_ssl else "http"
+        url = f"{scheme}://{self.host}:{self.port}"
+        
+        config: dict[str, str | list[str] | tuple[str, str] | bool] = {
+            "hosts": [url],
         }
+        
+        # SSL verification settings
+        if self.use_ssl:
+            # Allow disabling SSL verification via environment variable for development
+            verify_certs = os.getenv("ELK_ES_VERIFY_CERTS", "true").lower() == "true"
+            config["verify_certs"] = verify_certs
+            if not verify_certs:
+                import urllib3
+                urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+        
         if self.username and self.password:
-            config["http_auth"] = (self.username, self.password)
+            config["basic_auth"] = (self.username, self.password)
+        
         return config
 
