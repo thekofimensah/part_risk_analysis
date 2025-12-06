@@ -245,12 +245,13 @@ While `sales_backorders` only contains current point-in-time data, historical ba
 - `MakeQuantity` - Not location-specific, avoid for location-based analysis
 - `TotalAvailability` - Use `LocationDetails.TotalAvailability` instead
 
-**⚠️ IMPORTANT: LocationDetails Field Type**
-- In `qoh_history`, `LocationDetails` is a **regular array field**, NOT mapped as a nested type in Elasticsearch
-- **DO NOT use nested aggregations** on `qoh_history.LocationDetails` - they will return 0 documents
-- Use `terms` aggregation directly on `LocationDetails.Location.keyword` instead
-- Example: `"terms": {"field": "LocationDetails.Location.keyword"}` works, but `"nested": {"path": "LocationDetails"}` returns empty results
-- This differs from `sales_backorders.LocationDetails` which may support nested aggregations (verify before using)
+**✅ IMPORTANT: LocationDetails Field Type**
+- In `qoh_history`, `LocationDetails` is a **nested type** in Elasticsearch
+- **Nested aggregations work correctly** on `qoh_history.LocationDetails`
+- Use nested aggregations for proper location-specific analysis: `"nested": {"path": "LocationDetails"}`
+- Direct field access (`LocationDetails.Location.keyword`) also works but may flatten across array elements
+- Example nested aggregation: `"nested": {"path": "LocationDetails"}` with inner aggregations on `LocationDetails.Location.keyword`
+- This differs from `sales_backorders.LocationDetails` which may behave differently (verify before using)
 
 ---
 

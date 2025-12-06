@@ -4,26 +4,32 @@ Queries to validate data distribution and time-based availability for the 5 risk
 
 ## ⚠️ Important Query Notes
 
-### LocationDetails Field Type Difference
+### LocationDetails Field Type
 
-**Critical**: `LocationDetails` in `qoh_history` is a **regular array field**, NOT a nested type in Elasticsearch.
+**Important**: `LocationDetails` in `qoh_history` is a **nested type** in Elasticsearch.
 
 **Impact**:
-- Nested aggregations (`"nested": {"path": "LocationDetails"}`) will return `doc_count: 0` and empty buckets
-- Use `terms` aggregation directly on `LocationDetails.Location.keyword` instead
-- Example working pattern:
+- Nested aggregations (`"nested": {"path": "LocationDetails"}`) **will work correctly**
+- You can use nested aggregations for proper location-specific analysis
+- Example nested aggregation pattern:
   ```json
   "aggs": {
-    "by_location": {
-      "terms": {
-        "field": "LocationDetails.Location.keyword",
-        "size": 100
+    "location_details": {
+      "nested": {
+        "path": "LocationDetails"
+      },
+      "aggs": {
+        "by_location": {
+          "terms": {
+            "field": "LocationDetails.Location.keyword",
+            "size": 100
+          }
+        }
       }
     }
   }
   ```
-
-**Why this matters**: If you see `doc_count: 0` in nested aggregations on `qoh_history.LocationDetails`, it's because the field isn't mapped as nested. Use direct field access instead.
+- Direct field access (`LocationDetails.Location.keyword`) also works but may flatten across array elements
 
 **Note**: `sales_backorders.LocationDetails` may behave differently - verify before using nested aggregations there.
 

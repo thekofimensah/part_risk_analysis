@@ -1,0 +1,103 @@
+{
+  "qoh_history": {
+    "mappings": {
+      "properties": {
+        "DateTimeUpdated": {
+          "type": "date"
+        },
+        "Description": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "LocationDetails": {
+          "type": "nested",
+          "properties": {
+            "BinLocations": {
+              "type": "nested",
+              "properties": {
+                "Bin": {
+                  "type": "text",
+                  "fields": {
+                    "keyword": {
+                      "type": "keyword",
+                      "ignore_above": 256
+                    }
+                  }
+                },
+                "Quantity": {
+                  "type": "long"
+                }
+              }
+            },
+            "Description": {
+              "type": "text",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 256
+                }
+              }
+            },
+            "Location": {
+              "type": "text",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 256
+                }
+              }
+            },
+            "MakeQuantity": {
+              "type": "long"
+            },
+            "QuantityAvailable": {
+              "type": "long"
+            },
+            "QuantityOnHand": {
+              "type": "long"
+            },
+            "TotalAvailability": {
+              "type": "long"
+            }
+          }
+        },
+        "MakeQuantity": {
+          "type": "long"
+        },
+        "PartNumber": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "QuantityAvailable": {
+          "type": "long"
+        },
+        "QuantityOnHand": {
+          "type": "long"
+        },
+        "SKU": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "TotalAvailability": {
+          "type": "long"
+        }
+      }
+    }
+  }
+}
+

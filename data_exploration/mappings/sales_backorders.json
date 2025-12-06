@@ -1,0 +1,323 @@
+{
+  "sales_backorders": {
+    "mappings": {
+      "properties": {
+        "BackOrderDollarAmount": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "BilltoAccount": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "BilltoAccountName": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "CustomerType": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "DateTimeInvoiced": {
+          "type": "date"
+        },
+        "DateTimeReceived": {
+          "type": "date"
+        },
+        "DateTimeReleased": {
+          "type": "date"
+        },
+        "DropshpState": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "InvoiceNumber": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "KitPartNumber": {
+          "type": "boolean"
+        },
+        "LineNumber": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "Location": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "LocationDetails": {
+          "properties": {
+            "KitBuildQuantity": {
+              "type": "long"
+            },
+            "Location": {
+              "type": "text",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 256
+                }
+              }
+            },
+            "LocationName": {
+              "type": "text",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 256
+                }
+              }
+            },
+            "MainWarehouseQuantity": {
+              "type": "long"
+            },
+            "MissingComponents": {
+              "properties": {
+                "PartForSale": {
+                  "type": "boolean"
+                },
+                "PartNumber": {
+                  "type": "text",
+                  "fields": {
+                    "keyword": {
+                      "type": "keyword",
+                      "ignore_above": 256
+                    }
+                  }
+                },
+                "PartStocked": {
+                  "type": "boolean"
+                },
+                "QuantityOnOrder": {
+                  "type": "long"
+                }
+              }
+            },
+            "QuantityAvailable": {
+              "type": "long"
+            },
+            "QuantityOnHand": {
+              "type": "long"
+            },
+            "QuantityOnOrder": {
+              "type": "long"
+            }
+          }
+        },
+        "OrderFillRate": {
+          "type": "float"
+        },
+        "OrderNumber": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "OrderSource": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "PartNumber": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "PurchaseOrderDetails": {
+          "properties": {
+            "DateReleased": {
+              "type": "date"
+            },
+            "ExpectedArrivalDates": {
+              "properties": {
+                "ExpectedArrivalDate": {
+                  "type": "date"
+                },
+                "ExpectedArrivalDateConfirmed": {
+                  "type": "boolean"
+                },
+                "ExpectedArrivalQty": {
+                  "type": "text",
+                  "fields": {
+                    "keyword": {
+                      "type": "keyword",
+                      "ignore_above": 256
+                    }
+                  }
+                }
+              }
+            },
+            "ExpectedSupplierShipDates": {
+              "properties": {
+                "ExpectedShipDate": {
+                  "type": "date"
+                },
+                "ExpectedShipQuantity": {
+                  "type": "text",
+                  "fields": {
+                    "keyword": {
+                      "type": "keyword",
+                      "ignore_above": 256
+                    }
+                  }
+                }
+              }
+            },
+            "Location": {
+              "type": "text",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 256
+                }
+              }
+            },
+            "PONumber": {
+              "type": "text",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 256
+                }
+              }
+            },
+            "Supplier": {
+              "type": "text",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 256
+                }
+              }
+            },
+            "SupplierName": {
+              "type": "text",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 256
+                }
+              }
+            }
+          }
+        },
+        "QuantityBackOrdered": {
+          "type": "long"
+        },
+        "QuantityOrdered": {
+          "type": "long"
+        },
+        "QuantityShipped": {
+          "type": "long"
+        },
+        "Region": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "RegionName": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "SKU": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "SellPrice": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "ShiptoAccount": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        },
+        "ShiptoAccountName": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 256
+            }
+          }
+        }
+      }
+    }
+  }
+}
+

@@ -162,7 +162,7 @@ def identify_periods(buckets):
 5. Final result: Array of periods with `{start_date, duration_days}` for each part-location combination
 
 ### Test Results / Feedback
-**Previous issue**: The nested aggregation returned `doc_count: 0` because `LocationDetails` is NOT mapped as a nested type in Elasticsearch. It's just a regular array field.
+**Note**: `LocationDetails` in `qoh_history` **is** mapped as a nested type in Elasticsearch, so nested aggregations should work correctly.
 
 **What the results meant:**
 - `by_part` found documents (103 docs per part) ✓

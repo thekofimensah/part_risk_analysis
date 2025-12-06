@@ -1,0 +1,440 @@
+direction: right
+
+# Data Overlay - Parts Risk Scoring System
+# Shows source indices, relevant fields, and dimension calculations
+
+# ============================================================================
+# SOURCE INDICES (Left Side)
+# ============================================================================
+
+qoh_history_index: {
+  label: "qoh_history\n(Elasticsearch Index)\nTracks inventory levels per location\nsince August 2025\n✅ LocationDetails is nested type"
+  style.fill: "#e1f5ff"
+  style.stroke: "#01579b"
+  style.font-size: 16
+}
+
+sales_backorders_index: {
+  label: "sales_backorders\n(Elasticsearch Index)\nCurrent backorder snapshots\nat time of invoicing\n⚠️ No historical data"
+  style.fill: "#e1f5ff"
+  style.stroke: "#01579b"
+  style.font-size: 16
+}
+
+sales_history_index: {
+  label: "sales_history\n(Elasticsearch Index)\nMonthly consumption by location\n⚠️ Monthly aggregation only"
+  style.fill: "#e1f5ff"
+  style.stroke: "#01579b"
+  style.font-size: 16
+}
+
+part_receipts_index: {
+  label: "part_receipts\n(Elasticsearch Index)\nInventory received from suppliers\n⚠️ PartLeadTime recalculated nightly\n(last 3 receipts, up to 3 years)"
+  style.fill: "#e1f5ff"
+  style.stroke: "#01579b"
+  style.font-size: 16
+}
+
+# ============================================================================
+# FIELDS FROM qoh_history
+# ============================================================================
+
+qoh_PartNumber: {
+  label: "PartNumber\n(identifier)"
+  style.fill: "#fff9c4"
+  style.stroke: "#f57f17"
+}
+
+qoh_Description: {
+  label: "Description"
+  style.fill: "#fff9c4"
+  style.stroke: "#f57f17"
+}
+
+qoh_SKU: {
+  label: "SKU"
+  style.fill: "#fff9c4"
+  style.stroke: "#f57f17"
+}
+
+qoh_DateTimeUpdated: {
+  label: "DateTimeUpdated\n(snapshot timestamp)"
+  style.fill: "#fff9c4"
+  style.stroke: "#f57f17"
+}
+
+qoh_LocationDetails_Location: {
+  label: "LocationDetails.Location\n⚠️ REQUIRED for location analysis\nUse instead of top-level fields"
+  style.fill: "#fff9c4"
+  style.stroke: "#f57f17"
+}
+
+qoh_LocationDetails_QuantityAvailable: {
+  label: "LocationDetails.QuantityAvailable\n⚠️ REQUIRED - location-specific\n≤0 = stockout at location\nCan be negative (unmet demand)"
+  style.fill: "#fff9c4"
+  style.stroke: "#f57f17"
+}
+
+qoh_LocationDetails_QuantityOnHand: {
+  label: "LocationDetails.QuantityOnHand\n⚠️ REQUIRED - location-specific\nTotal physical stock at location"
+  style.fill: "#fff9c4"
+  style.stroke: "#f57f17"
+}
+
+qoh_LocationDetails_TotalAvailability: {
+  label: "LocationDetails.TotalAvailability\n⚠️ REQUIRED - location-specific\nAggregate supply at location"
+  style.fill: "#fff9c4"
+  style.stroke: "#f57f17"
+}
+
+# ============================================================================
+# FIELDS FROM sales_backorders
+# ============================================================================
+
+sb_PartNumber: {
+  label: "PartNumber\n(identifier)"
+  style.fill: "#c8e6c9"
+  style.stroke: "#2e7d32"
+}
+
+sb_Location: {
+  label: "Location\n(shipping/fulfillment node)"
+  style.fill: "#c8e6c9"
+  style.stroke: "#2e7d32"
+}
+
+sb_BackOrderDollarAmount: {
+  label: "BackOrderDollarAmount\n⚠️ May be string or numeric\nRevenue at risk"
+  style.fill: "#c8e6c9"
+  style.stroke: "#2e7d32"
+}
+
+sb_OrderFillRate: {
+  label: "OrderFillRate\n(0.0-1.0, low = high severity)"
+  style.fill: "#c8e6c9"
+  style.stroke: "#2e7d32"
+}
+
+sb_CustomerType: {
+  label: "CustomerType\n(Domestic, Export, Canada, Mexico)"
+  style.fill: "#c8e6c9"
+  style.stroke: "#2e7d32"
+}
+
+sb_QuantityBackOrdered: {
+  label: "QuantityBackOrdered\n(core shortage magnitude)"
+  style.fill: "#c8e6c9"
+  style.stroke: "#2e7d32"
+}
+
+sb_SellPrice: {
+  label: "SellPrice\n⚠️ May be string or numeric\nCurrent selling price"
+  style.fill: "#c8e6c9"
+  style.stroke: "#2e7d32"
+}
+
+sb_DateTimeInvoiced: {
+  label: "DateTimeInvoiced\n(timestamp anchor)"
+  style.fill: "#c8e6c9"
+  style.stroke: "#2e7d32"
+}
+
+sb_KitPartNumber: {
+  label: "KitPartNumber\n(boolean flag for kits)"
+  style.fill: "#c8e6c9"
+  style.stroke: "#2e7d32"
+}
+
+sb_LocationDetails_MissingComponents: {
+  label: "LocationDetails.MissingComponents.PartNumber\n⚠️ Nested array\nMissing kit components"
+  style.fill: "#c8e6c9"
+  style.stroke: "#2e7d32"
+}
+
+sb_PurchaseOrderDetails_ExpectedArrivalDates: {
+  label: "PurchaseOrderDetails.ExpectedArrivalDates\n(expected receipt dates)"
+  style.fill: "#c8e6c9"
+  style.stroke: "#2e7d32"
+}
+
+# ============================================================================
+# FIELDS FROM sales_history
+# ============================================================================
+
+sh_PartNumber: {
+  label: "PartNumber\n(identifier)"
+  style.fill: "#f8bbd0"
+  style.stroke: "#880e4f"
+}
+
+sh_Date: {
+  label: "Date\n(month-end timestamp)"
+  style.fill: "#f8bbd0"
+  style.stroke: "#880e4f"
+}
+
+sh_Location: {
+  label: "Location\n(warehouse code)"
+  style.fill: "#f8bbd0"
+  style.stroke: "#880e4f"
+}
+
+sh_Quantity: {
+  label: "Quantity\n(monthly consumption)"
+  style.fill: "#f8bbd0"
+  style.stroke: "#880e4f"
+}
+
+sh_Type: {
+  label: "Type\n⚠️ Filter 'Kits' for kit analysis\n(Domestic, Canada, Kits, etc.)"
+  style.fill: "#f8bbd0"
+  style.stroke: "#880e4f"
+}
+
+sh_SKU: {
+  label: "SKU"
+  style.fill: "#f8bbd0"
+  style.stroke: "#880e4f"
+}
+
+# ============================================================================
+# FIELDS FROM part_receipts
+# ============================================================================
+
+pr_PartNumber: {
+  label: "PartNumber\n(identifier)"
+  style.fill: "#ffe0b2"
+  style.stroke: "#e65100"
+}
+
+pr_Location: {
+  label: "Location\n(receiving location)"
+  style.fill: "#ffe0b2"
+  style.stroke: "#e65100"
+}
+
+pr_PartLeadTime: {
+  label: "PartLeadTime\n⚠️ Recalculated nightly\n(last 3 receipts, up to 3 years)\nMay be string or numeric"
+  style.fill: "#ffe0b2"
+  style.stroke: "#e65100"
+}
+
+pr_Supplier: {
+  label: "Supplier\n(internal supplier code)"
+  style.fill: "#ffe0b2"
+  style.stroke: "#e65100"
+}
+
+pr_SupplierName: {
+  label: "SupplierName"
+  style.fill: "#ffe0b2"
+  style.stroke: "#e65100"
+}
+
+pr_DateReleased: {
+  label: "DateReleased\n(PO start date)"
+  style.fill: "#ffe0b2"
+  style.stroke: "#e65100"
+}
+
+pr_DateReceived: {
+  label: "DateReceived\n(actual receipt date)"
+  style.fill: "#ffe0b2"
+  style.stroke: "#e65100"
+}
+
+pr_QuantityOrdered: {
+  label: "QuantityOrdered"
+  style.fill: "#ffe0b2"
+  style.stroke: "#e65100"
+}
+
+pr_QuantityReceived: {
+  label: "QuantityReceived"
+  style.fill: "#ffe0b2"
+  style.stroke: "#e65100"
+}
+
+pr_QuantityRemaining: {
+  label: "QuantityRemaining\n(outstanding units)"
+  style.fill: "#ffe0b2"
+  style.stroke: "#e65100"
+}
+
+pr_PONumber: {
+  label: "PONumber"
+  style.fill: "#ffe0b2"
+  style.stroke: "#e65100"
+}
+
+pr_SupplierLeadTime: {
+  label: "SupplierLeadTime\n⚠️ May be empty\n(supplier-quoted lead time)"
+  style.fill: "#ffe0b2"
+  style.stroke: "#e65100"
+}
+
+# ============================================================================
+# DIMENSIONS (Right Side)
+# ============================================================================
+
+parts_out_of_stock_dimension: {
+  label: "parts_out_of_stock\n✅ IMPLEMENTED\nCalculates out-of-stock items\nper location\n(QuantityAvailable ≤ 0)"
+  style.fill: "#f3e5f5"
+  style.stroke: "#4a148c"
+  style.font-size: 16
+  shape: rectangle
+}
+
+current_problem_severity_dimension: {
+  label: "current_problem_severity\n⏭️ PLANNED\nDimension 1: 30-40% weight\nBackorder count, dollar value,\nfill rate, location severity"
+  style.fill: "#e1bee7"
+  style.stroke: "#6a1b9a"
+  style.font-size: 14
+  shape: rectangle
+}
+
+inventory_depletion_risk_dimension: {
+  label: "inventory_depletion_risk\n⏭️ PLANNED\nDimension 2: 20-25% weight\nDays of supply, trend,\nconsumption velocity"
+  style.fill: "#e1bee7"
+  style.stroke: "#6a1b9a"
+  style.font-size: 14
+  shape: rectangle
+}
+
+supply_chain_risk_dimension: {
+  label: "supply_chain_risk\n⏭️ PLANNED\nDimension 3: 15-20% weight\nLead time, variance,\nPO coverage, supplier reliability"
+  style.fill: "#e1bee7"
+  style.stroke: "#6a1b9a"
+  style.font-size: 14
+  shape: rectangle
+}
+
+cascading_impact_risk_dimension: {
+  label: "cascading_impact_risk\n⏭️ PLANNED\nDimension 4: 15-20% weight\n⚠️ PARTIALLY SUPPORTED\nKit component status,\nBOM relationships inferred"
+  style.fill: "#e1bee7"
+  style.stroke: "#6a1b9a"
+  style.font-size: 14
+  shape: rectangle
+}
+
+business_impact_dimension: {
+  label: "business_impact\n⏭️ PLANNED\nDimension 5: 10-15% weight\n⚠️ PARTIALLY SUPPORTED\nRevenue at risk, customer segment,\npricing indicators"
+  style.fill: "#e1bee7"
+  style.stroke: "#6a1b9a"
+  style.font-size: 14
+  shape: rectangle
+}
+
+# ============================================================================
+# CONNECTIONS: Index to Fields
+# ============================================================================
+
+qoh_history_index -> qoh_PartNumber
+qoh_history_index -> qoh_Description
+qoh_history_index -> qoh_SKU
+qoh_history_index -> qoh_DateTimeUpdated
+qoh_history_index -> qoh_LocationDetails_Location
+qoh_history_index -> qoh_LocationDetails_QuantityAvailable
+qoh_history_index -> qoh_LocationDetails_QuantityOnHand
+qoh_history_index -> qoh_LocationDetails_TotalAvailability
+
+sales_backorders_index -> sb_PartNumber
+sales_backorders_index -> sb_Location
+sales_backorders_index -> sb_BackOrderDollarAmount
+sales_backorders_index -> sb_OrderFillRate
+sales_backorders_index -> sb_CustomerType
+sales_backorders_index -> sb_QuantityBackOrdered
+sales_backorders_index -> sb_SellPrice
+sales_backorders_index -> sb_DateTimeInvoiced
+sales_backorders_index -> sb_KitPartNumber
+sales_backorders_index -> sb_LocationDetails_MissingComponents
+sales_backorders_index -> sb_PurchaseOrderDetails_ExpectedArrivalDates
+
+sales_history_index -> sh_PartNumber
+sales_history_index -> sh_Date
+sales_history_index -> sh_Location
+sales_history_index -> sh_Quantity
+sales_history_index -> sh_Type
+sales_history_index -> sh_SKU
+
+part_receipts_index -> pr_PartNumber
+part_receipts_index -> pr_Location
+part_receipts_index -> pr_PartLeadTime
+part_receipts_index -> pr_Supplier
+part_receipts_index -> pr_SupplierName
+part_receipts_index -> pr_DateReleased
+part_receipts_index -> pr_DateReceived
+part_receipts_index -> pr_QuantityOrdered
+part_receipts_index -> pr_QuantityReceived
+part_receipts_index -> pr_QuantityRemaining
+part_receipts_index -> pr_PONumber
+part_receipts_index -> pr_SupplierLeadTime
+
+# ============================================================================
+# CONNECTIONS: Fields to Dimensions (Implemented)
+# ============================================================================
+
+# parts_out_of_stock (IMPLEMENTED)
+qoh_PartNumber -> parts_out_of_stock_dimension: "aggregates to"
+qoh_Description -> parts_out_of_stock_dimension: "aggregates to"
+qoh_SKU -> parts_out_of_stock_dimension: "aggregates to"
+qoh_DateTimeUpdated -> parts_out_of_stock_dimension: "aggregates to"
+qoh_LocationDetails_Location -> parts_out_of_stock_dimension: "aggregates to"
+qoh_LocationDetails_QuantityAvailable -> parts_out_of_stock_dimension: "calculates\n(≤0 = stockout)"
+qoh_LocationDetails_QuantityOnHand -> parts_out_of_stock_dimension: "aggregates to"
+
+# ============================================================================
+# CONNECTIONS: Fields to Dimensions (Planned)
+# ============================================================================
+
+# current_problem_severity (PLANNED)
+sb_PartNumber -> current_problem_severity_dimension: "for"
+sb_Location -> current_problem_severity_dimension: "for"
+sb_BackOrderDollarAmount -> current_problem_severity_dimension: "for"
+sb_OrderFillRate -> current_problem_severity_dimension: "for"
+sb_CustomerType -> current_problem_severity_dimension: "for"
+sb_QuantityBackOrdered -> current_problem_severity_dimension: "for"
+qoh_LocationDetails_QuantityAvailable -> current_problem_severity_dimension: "for"
+
+# inventory_depletion_risk (PLANNED)
+qoh_DateTimeUpdated -> inventory_depletion_risk_dimension: "for"
+qoh_LocationDetails_Location -> inventory_depletion_risk_dimension: "for"
+qoh_LocationDetails_QuantityAvailable -> inventory_depletion_risk_dimension: "for"
+qoh_LocationDetails_QuantityOnHand -> inventory_depletion_risk_dimension: "for"
+sh_Date -> inventory_depletion_risk_dimension: "for"
+sh_PartNumber -> inventory_depletion_risk_dimension: "for"
+sh_Location -> inventory_depletion_risk_dimension: "for"
+sh_Quantity -> inventory_depletion_risk_dimension: "for"
+
+# supply_chain_risk (PLANNED)
+pr_PartNumber -> supply_chain_risk_dimension: "for"
+pr_Location -> supply_chain_risk_dimension: "for"
+pr_PartLeadTime -> supply_chain_risk_dimension: "for"
+pr_Supplier -> supply_chain_risk_dimension: "for"
+pr_DateReleased -> supply_chain_risk_dimension: "for"
+pr_DateReceived -> supply_chain_risk_dimension: "for"
+pr_QuantityOrdered -> supply_chain_risk_dimension: "for"
+pr_QuantityReceived -> supply_chain_risk_dimension: "for"
+pr_QuantityRemaining -> supply_chain_risk_dimension: "for"
+sb_PurchaseOrderDetails_ExpectedArrivalDates -> supply_chain_risk_dimension: "for"
+
+# cascading_impact_risk (PLANNED)
+sb_PartNumber -> cascading_impact_risk_dimension: "for"
+sb_Location -> cascading_impact_risk_dimension: "for"
+sb_KitPartNumber -> cascading_impact_risk_dimension: "for"
+sb_LocationDetails_MissingComponents -> cascading_impact_risk_dimension: "for"
+sh_PartNumber -> cascading_impact_risk_dimension: "for"
+sh_Location -> cascading_impact_risk_dimension: "for"
+sh_Type -> cascading_impact_risk_dimension: "for"
+sh_Quantity -> cascading_impact_risk_dimension: "for"
+
+# business_impact (PLANNED)
+sb_PartNumber -> business_impact_dimension: "for"
+sb_Location -> business_impact_dimension: "for"
+sb_BackOrderDollarAmount -> business_impact_dimension: "for"
+sb_SellPrice -> business_impact_dimension: "for"
+sb_CustomerType -> business_impact_dimension: "for"
+sh_PartNumber -> business_impact_dimension: "for"
+sh_Location -> business_impact_dimension: "for"
+sh_Type -> business_impact_dimension: "for"
+sh_Quantity -> business_impact_dimension: "for"
