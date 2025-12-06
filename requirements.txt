@@ -1,0 +1,6 @@
+dagster>=1.8.0
+dagster-webserver>=1.8.0
+polars>=0.20.0
+elasticsearch>=8.11.0
+pydantic>=2.5.0
+
