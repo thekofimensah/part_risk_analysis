@@ -35,6 +35,7 @@ Project Context:
 Behavior:
 - Be concise. Do not apologize.
 - Use the venv always, unless explixitly told otherwise.
+- If I ask a question to you in any of your operational modes, if a mere answer in chat is sufficient and no code change required, then that is okay with me as long as I know why.
 - Update your memory file whenever you think you should remember something across sessions, keep it short and concice. The rest of the project has many parameters and informations for you too.
 - If a solution requires multiple files, generate them all.
 - Always suggest a verification step or test case after writing code.
