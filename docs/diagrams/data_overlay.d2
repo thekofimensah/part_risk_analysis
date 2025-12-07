@@ -43,40 +43,42 @@ part_receipts_index: {
 # FIELDS FROM qoh_history
 # ============================================================================
 
-qoh_PartNumber: {
-  label: "PartNumber\n(identifier)"
-  style.fill: "#fff9c4"
-  style.stroke: "#f57f17"
-}
+qoh_history_fields: {
+  qoh_PartNumber: {
+    label: "PartNumber\n(identifier)"
+    style.fill: "#fff9c4"
+    style.stroke: "#f57f17"
+  }
 
-qoh_SKU: {
-  label: "SKU"
-  style.fill: "#fff9c4"
-  style.stroke: "#f57f17"
-}
+  qoh_SKU: {
+    label: "SKU"
+    style.fill: "#fff9c4"
+    style.stroke: "#f57f17"
+  }
 
-qoh_DateTimeUpdated: {
-  label: "DateTimeUpdated\n(snapshot timestamp)"
-  style.fill: "#fff9c4"
-  style.stroke: "#f57f17"
-}
+  qoh_DateTimeUpdated: {
+    label: "DateTimeUpdated\n(snapshot timestamp)"
+    style.fill: "#fff9c4"
+    style.stroke: "#f57f17"
+  }
 
-qoh_LocationDetails_Location: {
-  label: "LocationDetails.Location\n⚠️ REQUIRED for location analysis\nUse instead of top-level fields"
-  style.fill: "#fff9c4"
-  style.stroke: "#f57f17"
-}
+  qoh_LocationDetails_Location: {
+    label: "LocationDetails.Location\n⚠️ REQUIRED for location analysis\nUse instead of top-level fields"
+    style.fill: "#fff9c4"
+    style.stroke: "#f57f17"
+  }
 
-qoh_LocationDetails_QuantityAvailable: {
-  label: "LocationDetails.QuantityAvailable\n⚠️ REQUIRED - location-specific\n≤0 = stockout at location\nCan be negative (unmet demand)"
-  style.fill: "#fff9c4"
-  style.stroke: "#f57f17"
-}
+  qoh_LocationDetails_QuantityAvailable: {
+    label: "LocationDetails.QuantityAvailable\n⚠️ REQUIRED - location-specific\n≤0 = stockout at location\nCan be negative (unmet demand)"
+    style.fill: "#fff9c4"
+    style.stroke: "#f57f17"
+  }
 
-qoh_LocationDetails_QuantityOnHand: {
-  label: "LocationDetails.QuantityOnHand\n⚠️ REQUIRED - location-specific\nTotal physical stock at location"
-  style.fill: "#fff9c4"
-  style.stroke: "#f57f17"
+  qoh_LocationDetails_QuantityOnHand: {
+    label: "LocationDetails.QuantityOnHand\n⚠️ REQUIRED - location-specific\nTotal physical stock at location"
+    style.fill: "#fff9c4"
+    style.stroke: "#f57f17"
+  }
 }
 
 
@@ -84,198 +86,198 @@ qoh_LocationDetails_QuantityOnHand: {
 # FIELDS FROM sales_backorders
 # ============================================================================
 
-sb_PartNumber: {
-  label: "PartNumber\n(identifier)"
-  style.fill: "#c8e6c9"
-  style.stroke: "#2e7d32"
-}
+sales_backorders_fields: {
+  sb_PartNumber: {
+    label: "PartNumber\n(identifier)"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
 
-sb_Location: {
-  label: "Location\n(shipping/fulfillment node)"
-  style.fill: "#c8e6c9"
-  style.stroke: "#2e7d32"
-}
+  sb_Location: {
+    label: "Location\n(shipping/fulfillment node)"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
 
-sb_BackOrderDollarAmount: {
-  label: "BackOrderDollarAmount\n⚠️ Stored as text\n(may require parsing)\nRevenue at risk"
-  style.fill: "#c8e6c9"
-  style.stroke: "#2e7d32"
-}
+  sb_BackOrderDollarAmount: {
+    label: "BackOrderDollarAmount\n⚠️ Stored as text\n(may require parsing)\nRevenue at risk"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
 
-sb_OrderFillRate: {
-  label: "OrderFillRate\n(0.0-1.0, low = high severity)"
-  style.fill: "#c8e6c9"
-  style.stroke: "#2e7d32"
-}
+  sb_OrderFillRate: {
+    label: "OrderFillRate\n(0.0-1.0, low = high severity)"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
 
-sb_CustomerType: {
-  label: "CustomerType\n(Domestic, Export, Canada, Mexico)"
-  style.fill: "#c8e6c9"
-  style.stroke: "#2e7d32"
-}
+  sb_CustomerType: {
+    label: "CustomerType\n(Domestic, Export, Canada, Mexico)"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
 
-sb_QuantityBackOrdered: {
-  label: "QuantityBackOrdered\n(core shortage magnitude)"
-  style.fill: "#c8e6c9"
-  style.stroke: "#2e7d32"
-}
+  sb_QuantityBackOrdered: {
+    label: "QuantityBackOrdered\n(core shortage magnitude)"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
 
-sb_SellPrice: {
-  label: "SellPrice\n⚠️ Stored as text\n(may require parsing)\nCurrent selling price"
-  style.fill: "#c8e6c9"
-  style.stroke: "#2e7d32"
-}
+  sb_SellPrice: {
+    label: "SellPrice\n⚠️ Stored as text\n(may require parsing)\nCurrent selling price"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
 
-sb_DateTimeInvoiced: {
-  label: "DateTimeInvoiced\n(timestamp anchor)"
-  style.fill: "#c8e6c9"
-  style.stroke: "#2e7d32"
-}
+  sb_DateTimeInvoiced: {
+    label: "DateTimeInvoiced\n(timestamp anchor)"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
 
-sb_KitPartNumber: {
-  label: "KitPartNumber\n(boolean flag for kits)"
-  style.fill: "#c8e6c9"
-  style.stroke: "#2e7d32"
-}
+  sb_KitPartNumber: {
+    label: "KitPartNumber\n(boolean flag for kits)"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
 
-sb_LocationDetails_MissingComponents: {
-  label: "LocationDetails.MissingComponents.PartNumber\n⚠️ NOT nested\n(regular object/array)\nMissing kit components"
-  style.fill: "#c8e6c9"
-  style.stroke: "#2e7d32"
-}
+  sb_LocationDetails_MissingComponents: {
+    label: "LocationDetails.MissingComponents.PartNumber\n⚠️ NOT nested\n(regular object/array)\nMissing kit components"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
 
-sb_PurchaseOrderDetails_ExpectedArrivalDates: {
-  label: "PurchaseOrderDetails.ExpectedArrivalDates\n(expected receipt dates)"
-  style.fill: "#c8e6c9"
-  style.stroke: "#2e7d32"
-}
+  sb_PurchaseOrderDetails_ExpectedArrivalDates: {
+    label: "PurchaseOrderDetails.ExpectedArrivalDates\n(expected receipt dates)"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
 
-sb_PurchaseOrderDetails_Location: {
-  label: "PurchaseOrderDetails.Location\n(location that owns the PO)"
-  style.fill: "#c8e6c9"
-  style.stroke: "#2e7d32"
-}
+  sb_PurchaseOrderDetails_Location: {
+    label: "PurchaseOrderDetails.Location\n(location that owns the PO)"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
 
-sb_PurchaseOrderDetails_ExpectedArrivalDates_ExpectedArrivalQty: {
-  label: "PurchaseOrderDetails.ExpectedArrivalDates.ExpectedArrivalQty\n⚠️ Stored as text\n(may require parsing)\nExpected quantity per arrival date"
-  style.fill: "#c8e6c9"
-  style.stroke: "#2e7d32"
+  sb_PurchaseOrderDetails_ExpectedArrivalDates_ExpectedArrivalQty: {
+    label: "PurchaseOrderDetails.ExpectedArrivalDates.ExpectedArrivalQty\n⚠️ Stored as text\n(may require parsing)\nExpected quantity per arrival date"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
 }
 
 # ============================================================================
 # FIELDS FROM sales_history
 # ============================================================================
 
-sh_PartNumber: {
-  label: "PartNumber\n(identifier)"
-  style.fill: "#f8bbd0"
-  style.stroke: "#880e4f"
-}
+sales_history_fields: {
+  sh_PartNumber: {
+    label: "PartNumber\n(identifier)"
+    style.fill: "#f8bbd0"
+    style.stroke: "#880e4f"
+  }
 
-sh_Date: {
-  label: "Date\n(month-end timestamp)"
-  style.fill: "#f8bbd0"
-  style.stroke: "#880e4f"
-}
+  sh_Date: {
+    label: "Date\n(month-end timestamp)"
+    style.fill: "#f8bbd0"
+    style.stroke: "#880e4f"
+  }
 
-sh_Location: {
-  label: "Location\n(warehouse code)"
-  style.fill: "#f8bbd0"
-  style.stroke: "#880e4f"
-}
+  sh_Location: {
+    label: "Location\n(warehouse code)"
+    style.fill: "#f8bbd0"
+    style.stroke: "#880e4f"
+  }
 
-sh_Quantity: {
-  label: "Quantity\n(monthly consumption)"
-  style.fill: "#f8bbd0"
-  style.stroke: "#880e4f"
-}
+  sh_Quantity: {
+    label: "Quantity\n(monthly consumption)"
+    style.fill: "#f8bbd0"
+    style.stroke: "#880e4f"
+  }
 
-sh_Type: {
-  label: "Type\n⚠️ Filter 'Kits' for kit analysis\n(Domestic, Canada, Kits, etc.)"
-  style.fill: "#f8bbd0"
-  style.stroke: "#880e4f"
-}
+  sh_Type: {
+    label: "Type\n⚠️ Filter 'Kits' for kit analysis\n(Domestic, Canada, Kits, etc.)"
+    style.fill: "#f8bbd0"
+    style.stroke: "#880e4f"
+  }
 
-sh_SKU: {
-  label: "SKU"
-  style.fill: "#f8bbd0"
-  style.stroke: "#880e4f"
+  sh_SKU: {
+    label: "SKU"
+    style.fill: "#f8bbd0"
+    style.stroke: "#880e4f"
+  }
 }
 
 # ============================================================================
 # FIELDS FROM part_receipts
 # ============================================================================
 
-pr_PartNumber: {
-  label: "PartNumber\n(identifier)"
-  style.fill: "#ffe0b2"
-  style.stroke: "#e65100"
-}
+part_receipts_fields: {
+  pr_PartNumber: {
+    label: "PartNumber\n(identifier)"
+    style.fill: "#ffe0b2"
+    style.stroke: "#e65100"
+  }
 
-pr_Location: {
-  label: "Location\n(receiving location)"
-  style.fill: "#ffe0b2"
-  style.stroke: "#e65100"
-}
+  pr_Location: {
+    label: "Location\n(receiving location)"
+    style.fill: "#ffe0b2"
+    style.stroke: "#e65100"
+  }
 
-pr_PartLeadTime: {
-  label: "PartLeadTime\n⚠️ Recalculated nightly\n(last 3 receipts, up to 3 years)\nNumeric (long type)"
-  style.fill: "#ffe0b2"
-  style.stroke: "#e65100"
-}
+  pr_PartLeadTime: {
+    label: "PartLeadTime\n⚠️ Recalculated nightly\n(last 3 receipts, up to 3 years)\nNumeric (long type)"
+    style.fill: "#ffe0b2"
+    style.stroke: "#e65100"
+  }
 
-pr_Supplier: {
-  label: "Supplier\n(internal supplier code)"
-  style.fill: "#ffe0b2"
-  style.stroke: "#e65100"
-}
+  pr_Supplier: {
+    label: "Supplier\n(internal supplier code)"
+    style.fill: "#ffe0b2"
+    style.stroke: "#e65100"
+  }
 
-pr_SupplierName: {
-  label: "SupplierName"
-  style.fill: "#ffe0b2"
-  style.stroke: "#e65100"
-}
+  pr_DateReleased: {
+    label: "DateReleased\n(PO start date)"
+    style.fill: "#ffe0b2"
+    style.stroke: "#e65100"
+  }
 
-pr_DateReleased: {
-  label: "DateReleased\n(PO start date)"
-  style.fill: "#ffe0b2"
-  style.stroke: "#e65100"
-}
+  pr_DateReceived: {
+    label: "DateReceived\n(actual receipt date)"
+    style.fill: "#ffe0b2"
+    style.stroke: "#e65100"
+  }
 
-pr_DateReceived: {
-  label: "DateReceived\n(actual receipt date)"
-  style.fill: "#ffe0b2"
-  style.stroke: "#e65100"
-}
+  pr_QuantityOrdered: {
+    label: "QuantityOrdered"
+    style.fill: "#ffe0b2"
+    style.stroke: "#e65100"
+  }
 
-pr_QuantityOrdered: {
-  label: "QuantityOrdered"
-  style.fill: "#ffe0b2"
-  style.stroke: "#e65100"
-}
+  pr_QuantityReceived: {
+    label: "QuantityReceived"
+    style.fill: "#ffe0b2"
+    style.stroke: "#e65100"
+  }
 
-pr_QuantityReceived: {
-  label: "QuantityReceived"
-  style.fill: "#ffe0b2"
-  style.stroke: "#e65100"
-}
+  pr_QuantityRemaining: {
+    label: "QuantityRemaining\n(outstanding units)"
+    style.fill: "#ffe0b2"
+    style.stroke: "#e65100"
+  }
 
-pr_QuantityRemaining: {
-  label: "QuantityRemaining\n(outstanding units)"
-  style.fill: "#ffe0b2"
-  style.stroke: "#e65100"
-}
+  pr_PONumber: {
+    label: "PONumber"
+    style.fill: "#ffe0b2"
+    style.stroke: "#e65100"
+  }
 
-pr_PONumber: {
-  label: "PONumber"
-  style.fill: "#ffe0b2"
-  style.stroke: "#e65100"
-}
-
-pr_SupplierLeadTime: {
-  label: "SupplierLeadTime\n⚠️ May be empty\n(supplier-quoted lead time)"
-  style.fill: "#ffe0b2"
-  style.stroke: "#e65100"
+  pr_SupplierLeadTime: {
+    label: "SupplierLeadTime\n⚠️ May be empty\n(supplier-quoted lead time)"
+    style.fill: "#ffe0b2"
+    style.stroke: "#e65100"
+  }
 }
 
 # ============================================================================
@@ -306,61 +308,68 @@ time_to_stockout_dimension: {
   shape: hexagon
 }
 
+reorder_recommendation_dimension: {
+  label: "reorder_recommendation\n⏭️ PLANNED\nRecommends reorder when:\n- PartLeadTime > time_to_stockout\n(lead time exceeds stockout window)\nReorder required used for urgency only"
+  style.fill: "#ffccbc"
+  style.stroke: "#bf360c"
+  style.font-size: 14
+  shape: hexagon
+}
+
 # ============================================================================
 # CONNECTIONS: Index to Fields
 # ============================================================================
 
-qoh_history_index -> qoh_PartNumber
-qoh_history_index -> qoh_SKU
-qoh_history_index -> qoh_DateTimeUpdated
-qoh_history_index -> qoh_LocationDetails_Location: "parsed"
-qoh_history_index -> qoh_LocationDetails_QuantityAvailable: "parsed"
-qoh_history_index -> qoh_LocationDetails_QuantityOnHand: "parsed"
+qoh_history_index -> qoh_history_fields.qoh_PartNumber
+qoh_history_index -> qoh_history_fields.qoh_SKU
+qoh_history_index -> qoh_history_fields.qoh_DateTimeUpdated
+qoh_history_index -> qoh_history_fields.qoh_LocationDetails_Location: "parsed"
+qoh_history_index -> qoh_history_fields.qoh_LocationDetails_QuantityAvailable: "parsed"
+qoh_history_index -> qoh_history_fields.qoh_LocationDetails_QuantityOnHand: "parsed"
 
-sales_backorders_index -> sb_PartNumber
-sales_backorders_index -> sb_Location
-sales_backorders_index -> sb_BackOrderDollarAmount
-sales_backorders_index -> sb_OrderFillRate
-sales_backorders_index -> sb_CustomerType
-sales_backorders_index -> sb_QuantityBackOrdered
-sales_backorders_index -> sb_DateTimeInvoiced
-sales_backorders_index -> sb_KitPartNumber
-sales_backorders_index -> sb_LocationDetails_MissingComponents: "complicated field and logic"
-sales_backorders_index -> sb_PurchaseOrderDetails_ExpectedArrivalDates
-sales_backorders_index -> sb_PurchaseOrderDetails_Location
-sales_backorders_index -> sb_PurchaseOrderDetails_ExpectedArrivalDates_ExpectedArrivalQty
+sales_backorders_index -> sales_backorders_fields.sb_PartNumber
+sales_backorders_index -> sales_backorders_fields.sb_Location
+sales_backorders_index -> sales_backorders_fields.sb_BackOrderDollarAmount
+sales_backorders_index -> sales_backorders_fields.sb_OrderFillRate
+sales_backorders_index -> sales_backorders_fields.sb_CustomerType
+sales_backorders_index -> sales_backorders_fields.sb_QuantityBackOrdered
+sales_backorders_index -> sales_backorders_fields.sb_DateTimeInvoiced
+sales_backorders_index -> sales_backorders_fields.sb_KitPartNumber
+sales_backorders_index -> sales_backorders_fields.sb_LocationDetails_MissingComponents: "complicated field and logic"
+sales_backorders_index -> sales_backorders_fields.sb_PurchaseOrderDetails_ExpectedArrivalDates
+sales_backorders_index -> sales_backorders_fields.sb_PurchaseOrderDetails_Location
+sales_backorders_index -> sales_backorders_fields.sb_PurchaseOrderDetails_ExpectedArrivalDates_ExpectedArrivalQty
 
-sales_history_index -> sh_PartNumber
-sales_history_index -> sh_Date
-sales_history_index -> sh_Location
-sales_history_index -> sh_Quantity
-sales_history_index -> sh_Type
-sales_history_index -> sh_SKU
+sales_history_index -> sales_history_fields.sh_PartNumber
+sales_history_index -> sales_history_fields.sh_Date
+sales_history_index -> sales_history_fields.sh_Location
+sales_history_index -> sales_history_fields.sh_Quantity
+sales_history_index -> sales_history_fields.sh_Type
+sales_history_index -> sales_history_fields.sh_SKU
 
-part_receipts_index -> pr_PartNumber
-part_receipts_index -> pr_Location
-part_receipts_index -> pr_PartLeadTime
-part_receipts_index -> pr_Supplier
-part_receipts_index -> pr_SupplierName
-part_receipts_index -> pr_DateReleased
-part_receipts_index -> pr_DateReceived
-part_receipts_index -> pr_QuantityOrdered
-part_receipts_index -> pr_QuantityReceived
-part_receipts_index -> pr_QuantityRemaining
-part_receipts_index -> pr_PONumber
-part_receipts_index -> pr_SupplierLeadTime
+part_receipts_index -> part_receipts_fields.pr_PartNumber
+part_receipts_index -> part_receipts_fields.pr_Location
+part_receipts_index -> part_receipts_fields.pr_PartLeadTime
+part_receipts_index -> part_receipts_fields.pr_Supplier
+part_receipts_index -> part_receipts_fields.pr_DateReleased
+part_receipts_index -> part_receipts_fields.pr_DateReceived
+part_receipts_index -> part_receipts_fields.pr_QuantityOrdered
+part_receipts_index -> part_receipts_fields.pr_QuantityReceived
+part_receipts_index -> part_receipts_fields.pr_QuantityRemaining
+part_receipts_index -> part_receipts_fields.pr_PONumber
+part_receipts_index -> part_receipts_fields.pr_SupplierLeadTime
 
 # ============================================================================
 # CONNECTIONS: Fields to Dimensions (Implemented)
 # ============================================================================
 
 # parts_out_of_stock (IMPLEMENTED)
-qoh_PartNumber -> parts_out_of_stock_dimension: "aggregates to"
-qoh_SKU -> parts_out_of_stock_dimension: "aggregates to"
-qoh_DateTimeUpdated -> parts_out_of_stock_dimension: "aggregates to"
-qoh_LocationDetails_Location -> parts_out_of_stock_dimension: "aggregates to"
-qoh_LocationDetails_QuantityAvailable -> parts_out_of_stock_dimension: "calculates\n(≤0 = stockout)"
-qoh_LocationDetails_QuantityOnHand -> parts_out_of_stock_dimension: "aggregates to"
+qoh_history_fields.qoh_PartNumber -> parts_out_of_stock_dimension: "aggregates to"
+qoh_history_fields.qoh_SKU -> parts_out_of_stock_dimension: "aggregates to"
+qoh_history_fields.qoh_DateTimeUpdated -> parts_out_of_stock_dimension: "aggregates to"
+qoh_history_fields.qoh_LocationDetails_Location -> parts_out_of_stock_dimension: "aggregates to"
+qoh_history_fields.qoh_LocationDetails_QuantityAvailable -> parts_out_of_stock_dimension: "calculates\n(≤0 = stockout)"
+qoh_history_fields.qoh_LocationDetails_QuantityOnHand -> parts_out_of_stock_dimension: "aggregates to"
 
 # ============================================================================
 # CONNECTIONS: Fields to Dimensions (Planned)
@@ -368,22 +377,29 @@ qoh_LocationDetails_QuantityOnHand -> parts_out_of_stock_dimension: "aggregates 
 
 # reorder_required (PLANNED) - Uses previous dimension + base fields
 parts_out_of_stock_dimension -> reorder_required_dimension: "depends on\n(stockout status)"
-pr_PartNumber -> reorder_required_dimension: "for\n(check existing POs)"
-pr_Location -> reorder_required_dimension: "for"
-pr_PONumber -> reorder_required_dimension: "for"
-pr_QuantityOrdered -> reorder_required_dimension: "for"
-pr_QuantityRemaining -> reorder_required_dimension: "for\n(outstanding PO qty)"
-pr_DateReleased -> reorder_required_dimension: "for\n(PO start date)"
-pr_DateReceived -> reorder_required_dimension: "for\n(PO receipt status)"
-sb_PurchaseOrderDetails_ExpectedArrivalDates -> reorder_required_dimension: "for\n(expected arrivals)"
+part_receipts_fields.pr_PartNumber -> reorder_required_dimension: "for\n(check existing POs)"
+part_receipts_fields.pr_Location -> reorder_required_dimension: "for"
+part_receipts_fields.pr_PONumber -> reorder_required_dimension: "for"
+part_receipts_fields.pr_QuantityOrdered -> reorder_required_dimension: "for"
+part_receipts_fields.pr_QuantityRemaining -> reorder_required_dimension: "for\n(outstanding PO qty)"
+part_receipts_fields.pr_DateReleased -> reorder_required_dimension: "for\n(PO start date)"
+part_receipts_fields.pr_DateReceived -> reorder_required_dimension: "for\n(PO receipt status)"
+sales_backorders_fields.sb_PurchaseOrderDetails_ExpectedArrivalDates -> reorder_required_dimension: "for\n(expected arrivals)"
 
 # time_to_stockout (PLANNED) - Based on current inventory and consumption
-qoh_PartNumber -> time_to_stockout_dimension: "for"
-qoh_LocationDetails_Location -> time_to_stockout_dimension: "for\n(per location)"
-qoh_LocationDetails_QuantityAvailable -> time_to_stockout_dimension: "for\n(current inventory)"
-qoh_LocationDetails_QuantityOnHand -> time_to_stockout_dimension: "for\n(current inventory)"
-qoh_DateTimeUpdated -> time_to_stockout_dimension: "for\n(snapshot timestamp)"
-sh_PartNumber -> time_to_stockout_dimension: "for"
-sh_Location -> time_to_stockout_dimension: "for\n(consumption by location)"
-sh_Quantity -> time_to_stockout_dimension: "for\n(consumption rate)"
-sh_Date -> time_to_stockout_dimension: "for\n(consumption trend)"
+qoh_history_fields.qoh_PartNumber -> time_to_stockout_dimension: "for"
+qoh_history_fields.qoh_LocationDetails_Location -> time_to_stockout_dimension: "for\n(per location)"
+qoh_history_fields.qoh_LocationDetails_QuantityAvailable -> time_to_stockout_dimension: "for\n(current inventory)"
+qoh_history_fields.qoh_LocationDetails_QuantityOnHand -> time_to_stockout_dimension: "for\n(current inventory)"
+qoh_history_fields.qoh_DateTimeUpdated -> time_to_stockout_dimension: "for\n(snapshot timestamp)"
+sales_history_fields.sh_PartNumber -> time_to_stockout_dimension: "for"
+sales_history_fields.sh_Location -> time_to_stockout_dimension: "for\n(consumption by location)"
+sales_history_fields.sh_Quantity -> time_to_stockout_dimension: "for\n(consumption rate)"
+sales_history_fields.sh_Date -> time_to_stockout_dimension: "for\n(consumption trend)"
+
+# reorder_recommendation (PLANNED) - Recommends reorder when lead time exceeds time to stockout
+time_to_stockout_dimension -> reorder_recommendation_dimension: "depends on\n(compares to lead time)"
+part_receipts_fields.pr_PartLeadTime -> reorder_recommendation_dimension: "for\n(lead time > time_to_stockout\n= recommend reorder)"
+part_receipts_fields.pr_PartNumber -> reorder_recommendation_dimension: "for"
+part_receipts_fields.pr_Location -> reorder_recommendation_dimension: "for\n(per location)"
+reorder_required_dimension -> reorder_recommendation_dimension: "for\n(urgency indicator only)"
