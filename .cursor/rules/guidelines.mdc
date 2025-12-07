@@ -34,6 +34,8 @@ Project Context:
 
 Behavior:
 - Be concise. Do not apologize.
+- Use the venv always, unless explixitly told otherwise.
+- Update your memory file whenever you think you should remember something across sessions, keep it short and concice. The rest of the project has many parameters and informations for you too.
 - If a solution requires multiple files, generate them all.
 - Always suggest a verification step or test case after writing code.
 - Provide workflow improvement suggestions where you see fit. I need to iteratively improve this whole process working with you, the agent. This should include tools and processes, and even my prompts.
