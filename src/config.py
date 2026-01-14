@@ -37,12 +37,37 @@ class ElasticsearchConfig:
             password: Password. If None, reads from ELK_ES_PASSWORD env var.
             use_ssl: Whether to use SSL. Defaults to True.
         """
-        self.host = host or os.getenv("ELASTICSEARCH_HOST", "localhost")
-        self.port = int(port or os.getenv("ELASTICSEARCH_PORT", "9200"))
+        raw_host = host or os.getenv("ELASTICSEARCH_HOST", "localhost")
+        # Clean host: remove scheme, trailing slashes, and extract port if present
+        host_str = raw_host.strip().rstrip("/")
+        
+        # Remove scheme and update use_ssl accordingly
+        if host_str.startswith("http://"):
+            host_str = host_str[7:]
+            self.use_ssl = False  # http:// means no SSL
+        elif host_str.startswith("https://"):
+            host_str = host_str[8:]
+            self.use_ssl = True  # https:// means SSL
+        else:
+            # No scheme in host, use provided/default use_ssl
+            self.use_ssl = use_ssl
+        
+        # Extract port from host if present
+        if ":" in host_str:
+            host_parts = host_str.rsplit(":", 1)
+            self.host = host_parts[0]
+            # Use port from host if port not explicitly provided
+            if port is None:
+                self.port = int(host_parts[1])
+            else:
+                self.port = int(port)
+        else:
+            self.host = host_str
+            self.port = int(port or os.getenv("ELASTICSEARCH_PORT", "9200"))
+        
         # Always read from environment variables if not explicitly provided
         self.username = username if username is not None else os.getenv("ELK_ES_USERNAME")
         self.password = password if password is not None else os.getenv("ELK_ES_PASSWORD")
-        self.use_ssl = use_ssl
 
     def to_dict(self) -> dict[str, str | list[str] | tuple[str, str] | bool]:
         """Convert config to dictionary for Elasticsearch client.

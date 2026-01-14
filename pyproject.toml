@@ -36,3 +36,7 @@ target-version = ['py312']
 line-length = 100
 target-version = "py312"
 
+[tool.pytest.ini_options]
+markers = [
+    "integration: marks tests as integration tests (requires data files)",
+]

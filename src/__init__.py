@@ -1,2 +1,1 @@
-"""Parts risk scoring system - Dagster assets for dimensions."""
-
+"""Raw data download system - Dagster assets for downloading Elasticsearch data."""

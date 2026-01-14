@@ -1,2 +1,1 @@
-"""Dagster assets for parts risk scoring dimensions."""
-
+"""Dagster assets for raw data download from Elasticsearch."""

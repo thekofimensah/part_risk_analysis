@@ -1,23 +1,14 @@
-"""Dagster definitions for parts risk scoring system."""
+"""Dagster definitions for raw data download and dimensions."""
 
 from dagster import Definitions, load_assets_from_modules
 
-from src.assets import (
-    backorder_assets,
-    dimension_assets,
-    inventory_assets,
-    part_receipts_assets,
-    sales_history_assets,
-)
+from src.assets import consumption_assets, raw_data_assets
 
 # Load all assets from modules
 all_assets = load_assets_from_modules(
     [
-        inventory_assets,
-        backorder_assets,
-        sales_history_assets,
-        part_receipts_assets,
-        dimension_assets,
+        raw_data_assets,
+        consumption_assets,
     ]
 )
 

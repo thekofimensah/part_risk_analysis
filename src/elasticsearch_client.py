@@ -58,60 +58,98 @@ class ElasticsearchClient:
             LOGGER.error("Failed to query index %s: %s", index_name, e)
             raise
 
-    def get_latest_inventory(
+    def scroll_index(
         self,
-        part_number: Optional[str] = None,
-        location: Optional[str] = None,
+        index_name: str,
+        query: Dict[str, Any],
+        max_documents: int = 100000,
+        scroll_size: int = 1000,
+        scroll_timeout: str = "5m",
     ) -> List[Dict[str, Any]]:
-        """Get latest inventory snapshots from qoh_history.
-
+        """Scroll through an Elasticsearch index to retrieve large datasets.
+        
+        Uses the scroll API for efficient retrieval of large numbers of documents.
+        
         Args:
-            part_number: Optional part number filter.
-            location: Optional location filter.
-
+            index_name: Name of the index to query.
+            query: Elasticsearch query dictionary.
+            max_documents: Maximum number of documents to retrieve. Defaults to 100000.
+            scroll_size: Number of documents per scroll batch. Defaults to 1000.
+            scroll_timeout: Time to keep scroll context alive. Defaults to "5m".
+            
         Returns:
-            List of inventory documents with latest DateTimeUpdated per part.
+            List of document sources.
+            
+        Raises:
+            Exception: If scroll fails.
         """
-        query: Dict[str, Any] = {
-            "size": 0,
-            "aggs": {
-                "by_part": {
-                    "terms": {"field": "PartNumber.keyword", "size": 10000},
-                    "aggs": {
-                        "latest_snapshot": {
-                            "top_hits": {
-                                "size": 1,
-                                "sort": [{"DateTimeUpdated": {"order": "desc"}}],
-                            }
-                        }
-                    },
-                }
-            },
-        }
-
-        if part_number:
-            query["query"] = {"term": {"PartNumber.keyword": part_number}}
-
-        response = self.client.search(index="qoh_history", body=query)
-        buckets = response.get("aggregations", {}).get("by_part", {}).get("buckets", [])
-
-        documents: List[Dict[str, Any]] = []
-        for bucket in buckets:
-            hits = bucket.get("latest_snapshot", {}).get("hits", {}).get("hits", [])
-            if hits:
-                doc = hits[0]["_source"]
-                if location:
-                    # Filter LocationDetails by location
-                    location_details = doc.get("LocationDetails", [])
-                    filtered_details = [
-                        ld for ld in location_details if ld.get("Location") == location
-                    ]
-                    if filtered_details:
-                        doc["LocationDetails"] = filtered_details
-                        documents.append(doc)
-                else:
-                    documents.append(doc)
-
-        LOGGER.info("Retrieved %d latest inventory snapshots", len(documents))
-        return documents
-
+        try:
+            documents: List[Dict[str, Any]] = []
+            
+            # Initial search with scroll
+            query["size"] = scroll_size
+            response = self.client.search(
+                index=index_name,
+                body=query,
+                scroll=scroll_timeout,
+            )
+            
+            scroll_id = response.get("_scroll_id")
+            hits = response.get("hits", {}).get("hits", [])
+            total = response.get("hits", {}).get("total", {})
+            if isinstance(total, dict):
+                total_count = total.get("value", 0)
+            else:
+                total_count = total
+            
+            LOGGER.info(
+                "Starting scroll for index %s (total: %d, max: %d)",
+                index_name,
+                total_count,
+                max_documents,
+            )
+            
+            # Process first batch
+            for hit in hits:
+                if len(documents) >= max_documents:
+                    break
+                documents.append(hit["_source"])
+            
+            # Continue scrolling
+            while scroll_id and len(documents) < max_documents:
+                response = self.client.scroll(
+                    scroll_id=scroll_id,
+                    scroll=scroll_timeout,
+                )
+                
+                scroll_id = response.get("_scroll_id")
+                hits = response.get("hits", {}).get("hits", [])
+                
+                if not hits:
+                    break
+                
+                for hit in hits:
+                    if len(documents) >= max_documents:
+                        break
+                    documents.append(hit["_source"])
+                
+                if len(documents) % 10000 == 0:
+                    LOGGER.info("Retrieved %d documents so far...", len(documents))
+            
+            # Clear scroll context
+            if scroll_id:
+                try:
+                    self.client.clear_scroll(scroll_id=scroll_id)
+                except Exception:
+                    pass  # Ignore errors when clearing scroll
+            
+            LOGGER.info(
+                "Retrieved %d documents from index %s (requested max: %d)",
+                len(documents),
+                index_name,
+                max_documents,
+            )
+            return documents
+        except Exception as e:
+            LOGGER.error("Failed to scroll index %s: %s", index_name, e)
+            raise
