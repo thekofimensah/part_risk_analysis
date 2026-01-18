@@ -149,7 +149,7 @@ class ElasticsearchClient:
                 index_name,
                 max_documents,
             )
-        return documents
+            return documents
         except Exception as e:
             LOGGER.error("Failed to scroll index %s: %s", index_name, e)
             raise
