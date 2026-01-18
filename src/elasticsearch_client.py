@@ -69,14 +69,14 @@ class ElasticsearchClient:
         """Scroll through an Elasticsearch index to retrieve large datasets.
         
         Uses the scroll API for efficient retrieval of large numbers of documents.
-        
+
         Args:
             index_name: Name of the index to query.
             query: Elasticsearch query dictionary.
             max_documents: Maximum number of documents to retrieve. Defaults to 100000.
             scroll_size: Number of documents per scroll batch. Defaults to 1000.
             scroll_timeout: Time to keep scroll context alive. Defaults to "5m".
-            
+
         Returns:
             List of document sources.
             
@@ -149,7 +149,7 @@ class ElasticsearchClient:
                 index_name,
                 max_documents,
             )
-            return documents
+        return documents
         except Exception as e:
             LOGGER.error("Failed to scroll index %s: %s", index_name, e)
             raise

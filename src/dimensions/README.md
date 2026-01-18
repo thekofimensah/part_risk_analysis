@@ -1,6 +1,10 @@
-# Consumption Dimension
+# Dimensions
 
-## Overview
+This directory contains dimension calculation modules for parts inventory management.
+
+## Consumption Dimension
+
+### Overview
 
 Calculates **average daily consumption per part number per location** based on historical sales data.
 
@@ -119,3 +123,126 @@ This ensures:
 - Quantities are properly aggregated across consumption types
 - The average represents consumption over the **full period**, not just active months
 - The calculation provides a true average daily rate from first consumption to today
+
+---
+
+## Time to Stockout Dimension
+
+### Overview
+
+Calculates **days until stockout per part number per location** by combining current inventory levels with average daily consumption rates.
+
+### Output Schema
+
+The dimension produces a DataFrame with the following columns:
+
+- `part_number` (str): Part number identifier
+- `location` (str): Location code where inventory is tracked
+- `quantity_available` (int64): Current quantity available for sale at location
+- `quantity_on_hand` (int64): Current quantity on hand at location
+- `avg_daily_consumption` (float64): Average daily consumption rate (from consumption dimension)
+- `days_to_stockout` (float64): **Days until stockout** = quantity_available / avg_daily_consumption
+  - `0.0` if already out of stock (quantity <= 0)
+  - `None` if no consumption data or consumption is zero/negative
+- `is_out_of_stock` (bool): True if quantity_available <= 0
+- `has_consumption_data` (bool): True if consumption data exists for this part-location
+- `datetime_updated` (str): Most recent inventory snapshot timestamp
+
+### Calculation Method
+
+1. **Flatten inventory data**: Explode `LocationDetails` nested array to get per-location inventory
+2. **Get latest snapshot**: For each part-location, use the most recent inventory snapshot
+3. **Join with consumption**: Left join inventory with consumption dimension on part_number + location
+4. **Calculate days to stockout**:
+   - If `quantity_available <= 0`: `days_to_stockout = 0.0` (already out of stock)
+   - If `avg_daily_consumption` is null: `days_to_stockout = None` (no consumption data)
+   - If `avg_daily_consumption <= 0`: `days_to_stockout = None` (won't run out)
+   - Otherwise: `days_to_stockout = quantity_available / avg_daily_consumption`
+
+### Data Sources
+
+- **qoh_history**: Current inventory levels per location
+  - `PartNumber`: Part identifier
+  - `LocationDetails`: Nested array with per-location inventory
+    - `LocationDetails.Location`: Location code
+    - `LocationDetails.QuantityAvailable`: Quantity available at location
+    - `LocationDetails.QuantityOnHand`: Quantity on hand at location
+  - `DateTimeUpdated`: Snapshot timestamp
+- **consumption_per_part_location**: Average daily consumption rates (from consumption dimension)
+
+### Usage
+
+#### As Python Function
+
+```python
+from src.dimensions.time_to_stockout import calculate_time_to_stockout
+from src.exploration import load_raw_data
+
+# Load data
+qoh_df = load_raw_data("qoh_history")
+consumption_df = load_raw_data("consumption_per_part_location")  # Or calculate it
+
+# Calculate dimension
+result = calculate_time_to_stockout(qoh_df, consumption_df)
+```
+
+#### As Dagster Asset
+
+```bash
+# Materialize the time to stockout dimension
+dagster asset materialize -f src/definitions.py --select time_to_stockout
+```
+
+### Example Output
+
+```
+part_number | location | quantity_available | avg_daily_consumption | days_to_stockout | is_out_of_stock
+------------|----------|-------------------|----------------------|------------------|----------------
+AAV392076   | K2       | 100               | 1.27                 | 78.74            | false
+AAV392076   | M2       | 0                 | 2.74                 | 0.0              | true
+BBV123456   | K2       | 50                | null                 | null             | false
+```
+
+### Notes
+
+- **Out of stock handling**: Parts with `quantity_available <= 0` are marked as out of stock with `days_to_stockout = 0.0`
+- **Missing consumption data**: If consumption data doesn't exist for a part-location, `days_to_stockout = None`
+- **Zero consumption**: If consumption is zero or negative, `days_to_stockout = None` (won't run out)
+- **Multiple snapshots**: If multiple inventory snapshots exist, the most recent one is used
+- **LocationDetails flattening**: The nested `LocationDetails` array is exploded to create one row per location
+
+### Testing
+
+Run the test suite:
+
+```bash
+# Run all time to stockout tests
+pytest tests/test_time_to_stockout.py -v
+
+# Run specific test class
+pytest tests/test_time_to_stockout.py::TestTimeToStockoutBasic -v
+
+# Run with integration tests (requires data files)
+pytest tests/test_time_to_stockout.py -v -m integration
+```
+
+### Implementation Details
+
+#### LocationDetails Flattening
+
+The `qoh_history` index stores `LocationDetails` as a nested array of structs. The dimension:
+1. Explodes the `LocationDetails` array using Polars `explode()`
+2. Extracts fields from the struct: `Location`, `QuantityAvailable`, `QuantityOnHand`
+3. Creates one row per part-location combination
+
+#### Days to Stockout Calculation
+
+The calculation uses simple division:
+- `days_to_stockout = quantity_available / avg_daily_consumption`
+
+Edge cases are handled:
+- **Out of stock**: Returns `0.0` immediately
+- **No consumption data**: Returns `None` (cannot predict)
+- **Zero/negative consumption**: Returns `None` (won't run out)
+
+This provides a straightforward prediction of when inventory will be depleted based on current consumption rates.

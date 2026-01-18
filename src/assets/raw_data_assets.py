@@ -17,9 +17,9 @@ LOGGER = logging.getLogger(__name__)
 class RawDataDownloadConfig(ElasticsearchAssetConfig):
     """Configuration for raw data download assets."""
 
-    max_documents: int = 50000
+    max_documents: int = 1_000_000  # Very high limit to download all data (effectively unlimited)
     output_dir: str = "data/raw"
-    scroll_size: int = 1000
+    scroll_size: int = 10000  # max allowed by Elasticsearch
 
 
 def _ensure_output_dir(output_dir: str) -> Path:

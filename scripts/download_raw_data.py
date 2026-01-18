@@ -28,9 +28,9 @@ def main():
         elasticsearch_port=int(os.getenv("ELASTICSEARCH_PORT", "9243")),
         elasticsearch_username=os.getenv("ELK_ES_USERNAME"),
         elasticsearch_password=os.getenv("ELK_ES_PASSWORD"),
-        max_documents=50000,
+        max_documents=1_000_000,  # Very high limit to download all data
         output_dir="data/raw",
-        scroll_size=1000,
+        scroll_size=10000,  # max allowed by Elasticsearch
     )
     
     print(f"Downloading raw data samples with config:")
