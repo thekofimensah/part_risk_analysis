@@ -53,8 +53,14 @@ def time_to_stockout(
             - quantity_on_hand: Current quantity on hand at location
             - avg_daily_consumption: Average daily consumption rate
             - days_to_stockout: Days until stockout (None if no consumption or already out)
+            - days_to_stockout_lower_95ci: Lower bound of 95% prediction interval (worst case)
+            - days_to_stockout_upper_95ci: Upper bound of 95% prediction interval (best case)
             - is_out_of_stock: Boolean indicating if already out of stock
             - has_consumption_data: Boolean indicating if consumption data exists
+            - consumption_std_error: Standard error of consumption estimate
+            - consumption_data_quality_score: Data quality score (0-100) from consumption dimension
+            - consumption_confidence_level: Confidence level ("high", "medium", "low", "insufficient")
+            - has_sufficient_consumption_data: Boolean indicating if consumption has sufficient data (≥3 months)
             - datetime_updated: Most recent inventory snapshot timestamp
     """
     if raw_qoh_history.is_empty():
@@ -67,8 +73,14 @@ def time_to_stockout(
                 "quantity_on_hand": pl.Int64,
                 "avg_daily_consumption": pl.Float64,
                 "days_to_stockout": pl.Float64,
+                "days_to_stockout_lower_95ci": pl.Float64,
+                "days_to_stockout_upper_95ci": pl.Float64,
                 "is_out_of_stock": pl.Boolean,
                 "has_consumption_data": pl.Boolean,
+                "consumption_std_error": pl.Float64,
+                "consumption_data_quality_score": pl.Float64,
+                "consumption_confidence_level": pl.Utf8,
+                "has_sufficient_consumption_data": pl.Boolean,
                 "datetime_updated": pl.Utf8,
             }
         )
@@ -83,8 +95,14 @@ def time_to_stockout(
                 "quantity_on_hand": pl.Int64,
                 "avg_daily_consumption": pl.Float64,
                 "days_to_stockout": pl.Float64,
+                "days_to_stockout_lower_95ci": pl.Float64,
+                "days_to_stockout_upper_95ci": pl.Float64,
                 "is_out_of_stock": pl.Boolean,
                 "has_consumption_data": pl.Boolean,
+                "consumption_std_error": pl.Float64,
+                "consumption_data_quality_score": pl.Float64,
+                "consumption_confidence_level": pl.Utf8,
+                "has_sufficient_consumption_data": pl.Boolean,
                 "datetime_updated": pl.Utf8,
             }
         )

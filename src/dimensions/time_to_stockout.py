@@ -3,6 +3,16 @@
 This module provides functions to calculate time to stockout based on current inventory
 and average daily consumption rates.
 
+Design Rationale:
+- Combines current inventory with consumption rates to predict stockout timing, which
+  is fundamental for inventory planning and reorder decisions.
+- Location-specific calculation is essential because inventory levels and consumption
+  rates vary by location, making location-specific predictions critical.
+- Uses QuantityAvailable (not QuantityOnHand) because available quantity accounts for
+  reserved inventory, providing a more accurate prediction.
+- Simple division formula (quantity / consumption rate) provides straightforward,
+  interpretable predictions.
+
 Example:
     >>> from src.dimensions.time_to_stockout import calculate_time_to_stockout
     >>> import polars as pl
@@ -36,7 +46,27 @@ def calculate_time_to_stockout(
     """Calculate days until stockout per part per location.
     
     Combines current inventory levels from qoh_history with average daily consumption
-    rates to predict when each part will run out of stock at each location.
+    rates to predict when each part will run out of stock at each location. This is
+    a fundamental metric for inventory planning and reorder decisions.
+    
+    Design Rationale:
+    - Simple Formula: Uses straightforward division: `days_to_stockout = quantity_available / avg_daily_consumption`.
+      This provides an easily interpretable prediction that directly answers "when will we run out?"
+    - QuantityAvailable vs QuantityOnHand: Uses QuantityAvailable because it accounts for
+      reserved/allocated inventory. A part may have QuantityOnHand > 0 but QuantityAvailable <= 0
+      if inventory is reserved for existing orders, making QuantityAvailable the more accurate
+      predictor of when stock will actually run out.
+    - Location-Specific: Calculates per location because:
+      * Inventory levels vary by location
+      * Consumption rates vary by location (from consumption dimension)
+      * Stockout predictions are location-specific (a part may run out at one location
+        but not another)
+    - Edge Cases:
+      * Already out of stock (quantity <= 0): Returns 0.0 days (immediate stockout)
+      * No consumption data: Returns None (cannot predict)
+      * Zero/negative consumption: Returns None (won't run out)
+    - Most Recent Snapshot: Uses the most recent inventory snapshot per part-location
+      to ensure current predictions (inventory data may have multiple snapshots over time).
     
     Args:
         qoh_history_df: Polars DataFrame with qoh_history data.
@@ -53,8 +83,14 @@ def calculate_time_to_stockout(
             - quantity_on_hand: Current quantity on hand at location (optional)
             - avg_daily_consumption: Average daily consumption rate
             - days_to_stockout: Days until stockout (None if no consumption or already out)
+            - days_to_stockout_lower_95ci: Lower bound of 95% prediction interval (worst case)
+            - days_to_stockout_upper_95ci: Upper bound of 95% prediction interval (best case)
             - is_out_of_stock: Boolean indicating if already out of stock (quantity <= 0)
             - has_consumption_data: Boolean indicating if consumption data exists
+            - consumption_std_error: Standard error of consumption estimate
+            - consumption_data_quality_score: Data quality score (0-100) from consumption dimension
+            - consumption_confidence_level: Confidence level ("high", "medium", "low", "insufficient")
+            - has_sufficient_consumption_data: Boolean indicating if consumption has sufficient data (≥3 months)
             - datetime_updated: Most recent inventory snapshot timestamp
     """
     if qoh_history_df.is_empty():
@@ -67,8 +103,14 @@ def calculate_time_to_stockout(
                 "quantity_on_hand": pl.Int64,
                 "avg_daily_consumption": pl.Float64,
                 "days_to_stockout": pl.Float64,
+                "days_to_stockout_lower_95ci": pl.Float64,
+                "days_to_stockout_upper_95ci": pl.Float64,
                 "is_out_of_stock": pl.Boolean,
                 "has_consumption_data": pl.Boolean,
+                "consumption_std_error": pl.Float64,
+                "consumption_data_quality_score": pl.Float64,
+                "consumption_confidence_level": pl.Utf8,
+                "has_sufficient_consumption_data": pl.Boolean,
                 "datetime_updated": pl.Utf8,
             }
         )
@@ -83,8 +125,14 @@ def calculate_time_to_stockout(
                 "quantity_on_hand": pl.Int64,
                 "avg_daily_consumption": pl.Float64,
                 "days_to_stockout": pl.Float64,
+                "days_to_stockout_lower_95ci": pl.Float64,
+                "days_to_stockout_upper_95ci": pl.Float64,
                 "is_out_of_stock": pl.Boolean,
                 "has_consumption_data": pl.Boolean,
+                "consumption_std_error": pl.Float64,
+                "consumption_data_quality_score": pl.Float64,
+                "consumption_confidence_level": pl.Utf8,
+                "has_sufficient_consumption_data": pl.Boolean,
                 "datetime_updated": pl.Utf8,
             }
         )
@@ -100,8 +148,14 @@ def calculate_time_to_stockout(
                 "quantity_on_hand": pl.Int64,
                 "avg_daily_consumption": pl.Float64,
                 "days_to_stockout": pl.Float64,
+                "days_to_stockout_lower_95ci": pl.Float64,
+                "days_to_stockout_upper_95ci": pl.Float64,
                 "is_out_of_stock": pl.Boolean,
                 "has_consumption_data": pl.Boolean,
+                "consumption_std_error": pl.Float64,
+                "consumption_data_quality_score": pl.Float64,
+                "consumption_confidence_level": pl.Utf8,
+                "has_sufficient_consumption_data": pl.Boolean,
                 "datetime_updated": pl.Utf8,
             }
         )
@@ -200,20 +254,26 @@ def calculate_time_to_stockout(
                 "Expected LocationDetails as struct array or LocationDetails.Location as column."
             ) from e
     
-    # Join with consumption data
+    # Join with consumption data (including sophisticated metrics)
     result = inventory.join(
         consumption_df.select(
             [
                 "part_number",
                 "location",
                 "avg_daily_consumption",
+                "avg_daily_consumption_lower_95ci",
+                "avg_daily_consumption_upper_95ci",
+                "consumption_std_error",
+                "data_quality_score",
+                "confidence_level",
+                "has_sufficient_data",
             ]
         ),
         on=["part_number", "location"],
         how="left",
     )
     
-    # Calculate days to stockout
+    # Calculate days to stockout and prediction intervals
     result = result.with_columns(
         [
             # Mark if already out of stock (quantity <= 0)
@@ -233,6 +293,25 @@ def calculate_time_to_stockout(
             .then(None)
             .otherwise(pl.col("quantity_available") / pl.col("avg_daily_consumption"))
             .alias("days_to_stockout"),
+            # Calculate prediction intervals for stockout date using consumption CIs
+            # Lower bound: quantity / upper_ci (worst case: higher consumption = sooner stockout)
+            # Upper bound: quantity / lower_ci (best case: lower consumption = later stockout)
+            pl.when(
+                (pl.col("quantity_available") > 0)
+                & (pl.col("avg_daily_consumption_upper_95ci").is_not_null())
+                & (pl.col("avg_daily_consumption_upper_95ci") > 0)
+            )
+            .then(pl.col("quantity_available") / pl.col("avg_daily_consumption_upper_95ci"))
+            .otherwise(None)
+            .alias("days_to_stockout_lower_95ci"),
+            pl.when(
+                (pl.col("quantity_available") > 0)
+                & (pl.col("avg_daily_consumption_lower_95ci").is_not_null())
+                & (pl.col("avg_daily_consumption_lower_95ci") > 0)
+            )
+            .then(pl.col("quantity_available") / pl.col("avg_daily_consumption_lower_95ci"))
+            .otherwise(None)
+            .alias("days_to_stockout_upper_95ci"),
         ]
     )
     
@@ -250,6 +329,23 @@ def calculate_time_to_stockout(
         ]
     )
     
+    # Fill nulls in CI columns (use point estimate if CI unavailable)
+    result = result.with_columns([
+        pl.col("days_to_stockout_lower_95ci").fill_null(pl.col("days_to_stockout")),
+        pl.col("days_to_stockout_upper_95ci").fill_null(pl.col("days_to_stockout")),
+        pl.col("consumption_std_error").fill_null(0.0),
+        pl.col("data_quality_score").fill_null(0.0),
+        pl.col("confidence_level").fill_null("insufficient"),
+        pl.col("has_sufficient_data").fill_null(False),
+    ])
+    
+    # Rename consumption quality columns to be more specific
+    result = result.rename({
+        "data_quality_score": "consumption_data_quality_score",
+        "confidence_level": "consumption_confidence_level",
+        "has_sufficient_data": "has_sufficient_consumption_data",
+    })
+    
     # Select final columns in correct order
     result = result.select(
         [
@@ -259,8 +355,14 @@ def calculate_time_to_stockout(
             "quantity_on_hand",
             "avg_daily_consumption",
             "days_to_stockout",
+            "days_to_stockout_lower_95ci",
+            "days_to_stockout_upper_95ci",
             "is_out_of_stock",
             "has_consumption_data",
+            "consumption_std_error",
+            "consumption_data_quality_score",
+            "consumption_confidence_level",
+            "has_sufficient_consumption_data",
             "datetime_updated",
         ]
     )

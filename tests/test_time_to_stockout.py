@@ -6,6 +6,7 @@ Tests cover:
 - Days to stockout calculation with various scenarios
 - Edge cases (out of stock, no consumption, zero consumption)
 - Integration with real data samples
+- Prediction intervals and data quality metrics
 """
 
 import pytest
@@ -13,6 +14,42 @@ import pytest
 import polars as pl
 
 from src.dimensions.time_to_stockout import calculate_time_to_stockout
+
+
+def create_consumption_df(
+    part_numbers: list[str],
+    locations: list[str],
+    avg_daily_consumption: list[float],
+    lower_ci: list[float] | None = None,
+    upper_ci: list[float] | None = None,
+    data_quality_score: list[float] | None = None,
+    confidence_level: list[str] | None = None,
+    has_sufficient_data: list[bool] | None = None,
+) -> pl.DataFrame:
+    """Helper to create consumption DataFrame with all sophisticated columns."""
+    n = len(part_numbers)
+    if lower_ci is None:
+        lower_ci = [c * 0.9 for c in avg_daily_consumption]  # Default: 10% lower
+    if upper_ci is None:
+        upper_ci = [c * 1.1 for c in avg_daily_consumption]  # Default: 10% higher
+    if data_quality_score is None:
+        data_quality_score = [75.0] * n  # Default: good quality
+    if confidence_level is None:
+        confidence_level = ["high"] * n
+    if has_sufficient_data is None:
+        has_sufficient_data = [True] * n
+    
+    return pl.DataFrame({
+        "part_number": part_numbers,
+        "location": locations,
+        "avg_daily_consumption": avg_daily_consumption,
+        "avg_daily_consumption_lower_95ci": lower_ci,
+        "avg_daily_consumption_upper_95ci": upper_ci,
+        "consumption_std_error": [0.1] * n,
+        "data_quality_score": data_quality_score,
+        "confidence_level": confidence_level,
+        "has_sufficient_data": has_sufficient_data,
+    })
 
 
 class TestTimeToStockoutBasic:
@@ -30,11 +67,9 @@ class TestTimeToStockoutBasic:
             ],
         })
         
-        consumption_df = pl.DataFrame({
-            "part_number": ["PART1"],
-            "location": ["LOC1"],
-            "avg_daily_consumption": [5.0],
-        })
+        consumption_df = create_consumption_df(
+            ["PART1"], ["LOC1"], [5.0]
+        )
         
         result = calculate_time_to_stockout(qoh_df, consumption_df)
         
@@ -44,8 +79,14 @@ class TestTimeToStockoutBasic:
         assert result["quantity_available"][0] == 100
         assert result["avg_daily_consumption"][0] == 5.0
         assert result["days_to_stockout"][0] == 20.0
+        # Prediction intervals: lower = qty / upper_ci, upper = qty / lower_ci
+        assert result["days_to_stockout_lower_95ci"][0] == pytest.approx(100 / 5.5, rel=1e-6)  # 100 / (5.0 * 1.1)
+        assert result["days_to_stockout_upper_95ci"][0] == pytest.approx(100 / 4.5, rel=1e-6)  # 100 / (5.0 * 0.9)
         assert result["is_out_of_stock"][0] is False
         assert result["has_consumption_data"][0] is True
+        assert result["consumption_data_quality_score"][0] == 75.0
+        assert result["consumption_confidence_level"][0] == "high"
+        assert result["has_sufficient_consumption_data"][0] is True
 
     def test_multiple_locations(self):
         """Test calculation for multiple locations."""
@@ -58,11 +99,9 @@ class TestTimeToStockoutBasic:
             ],
         })
         
-        consumption_df = pl.DataFrame({
-            "part_number": ["PART1", "PART1"],
-            "location": ["LOC1", "LOC2"],
-            "avg_daily_consumption": [5.0, 2.0],
-        })
+        consumption_df = create_consumption_df(
+            ["PART1", "PART1"], ["LOC1", "LOC2"], [5.0, 2.0]
+        )
         
         result = calculate_time_to_stockout(qoh_df, consumption_df)
         
@@ -85,11 +124,9 @@ class TestTimeToStockoutBasic:
             ],
         })
         
-        consumption_df = pl.DataFrame({
-            "part_number": ["PART1", "PART2"],
-            "location": ["LOC1", "LOC1"],
-            "avg_daily_consumption": [5.0, 10.0],
-        })
+        consumption_df = create_consumption_df(
+            ["PART1", "PART2"], ["LOC1", "LOC1"], [5.0, 10.0]
+        )
         
         result = calculate_time_to_stockout(qoh_df, consumption_df)
         
@@ -115,16 +152,16 @@ class TestTimeToStockoutEdgeCases:
             ],
         })
         
-        consumption_df = pl.DataFrame({
-            "part_number": ["PART1"],
-            "location": ["LOC1"],
-            "avg_daily_consumption": [5.0],
-        })
+        consumption_df = create_consumption_df(
+            ["PART1"], ["LOC1"], [5.0]
+        )
         
         result = calculate_time_to_stockout(qoh_df, consumption_df)
         
         assert result["quantity_available"][0] == 0
         assert result["days_to_stockout"][0] == 0.0
+        assert result["days_to_stockout_lower_95ci"][0] == 0.0
+        assert result["days_to_stockout_upper_95ci"][0] == 0.0
         assert result["is_out_of_stock"][0] is True
 
     def test_negative_quantity(self):
@@ -137,11 +174,9 @@ class TestTimeToStockoutEdgeCases:
             ],
         })
         
-        consumption_df = pl.DataFrame({
-            "part_number": ["PART1"],
-            "location": ["LOC1"],
-            "avg_daily_consumption": [5.0],
-        })
+        consumption_df = create_consumption_df(
+            ["PART1"], ["LOC1"], [5.0]
+        )
         
         result = calculate_time_to_stockout(qoh_df, consumption_df)
         
@@ -159,11 +194,9 @@ class TestTimeToStockoutEdgeCases:
             ],
         })
         
-        consumption_df = pl.DataFrame({
-            "part_number": ["PART2"],  # Different part
-            "location": ["LOC1"],
-            "avg_daily_consumption": [5.0],
-        })
+        consumption_df = create_consumption_df(
+            ["PART2"], ["LOC1"], [5.0]  # Different part
+        )
         
         result = calculate_time_to_stockout(qoh_df, consumption_df)
         
@@ -171,6 +204,9 @@ class TestTimeToStockoutEdgeCases:
         assert result["avg_daily_consumption"][0] is None
         assert result["days_to_stockout"][0] is None
         assert result["has_consumption_data"][0] is False
+        assert result["consumption_data_quality_score"][0] == 0.0
+        assert result["consumption_confidence_level"][0] == "insufficient"
+        assert result["has_sufficient_consumption_data"][0] is False
 
     def test_zero_consumption(self):
         """Test calculation when consumption is zero."""
@@ -182,11 +218,9 @@ class TestTimeToStockoutEdgeCases:
             ],
         })
         
-        consumption_df = pl.DataFrame({
-            "part_number": ["PART1"],
-            "location": ["LOC1"],
-            "avg_daily_consumption": [0.0],
-        })
+        consumption_df = create_consumption_df(
+            ["PART1"], ["LOC1"], [0.0], lower_ci=[0.0], upper_ci=[0.0]
+        )
         
         result = calculate_time_to_stockout(qoh_df, consumption_df)
         
@@ -205,11 +239,9 @@ class TestTimeToStockoutEdgeCases:
             ],
         })
         
-        consumption_df = pl.DataFrame({
-            "part_number": ["PART1"],
-            "location": ["LOC1"],
-            "avg_daily_consumption": [-5.0],  # Negative consumption
-        })
+        consumption_df = create_consumption_df(
+            ["PART1"], ["LOC1"], [-5.0], lower_ci=[-5.5], upper_ci=[-4.5]  # Negative consumption
+        )
         
         result = calculate_time_to_stockout(qoh_df, consumption_df)
         
@@ -226,11 +258,9 @@ class TestTimeToStockoutEdgeCases:
             "LocationDetails": [],
         })
         
-        consumption_df = pl.DataFrame({
-            "part_number": ["PART1"],
-            "location": ["LOC1"],
-            "avg_daily_consumption": [5.0],
-        })
+        consumption_df = create_consumption_df(
+            ["PART1"], ["LOC1"], [5.0]
+        )
         
         result = calculate_time_to_stockout(qoh_df, consumption_df)
         
@@ -247,11 +277,9 @@ class TestTimeToStockoutEdgeCases:
             ],
         })
         
-        consumption_df = pl.DataFrame({
-            "part_number": [],
-            "location": [],
-            "avg_daily_consumption": [],
-        })
+        consumption_df = create_consumption_df(
+            [], [], []
+        )
         
         result = calculate_time_to_stockout(qoh_df, consumption_df)
         
@@ -275,11 +303,9 @@ class TestTimeToStockoutLocationDetails:
             ],
         })
         
-        consumption_df = pl.DataFrame({
-            "part_number": ["PART1", "PART1"],
-            "location": ["LOC1", "LOC2"],
-            "avg_daily_consumption": [5.0, 2.0],
-        })
+        consumption_df = create_consumption_df(
+            ["PART1", "PART1"], ["LOC1", "LOC2"], [5.0, 2.0]
+        )
         
         result = calculate_time_to_stockout(qoh_df, consumption_df)
         
@@ -307,11 +333,9 @@ class TestTimeToStockoutLocationDetails:
             ],
         })
         
-        consumption_df = pl.DataFrame({
-            "part_number": ["PART1"],
-            "location": ["LOC1"],
-            "avg_daily_consumption": [5.0],
-        })
+        consumption_df = create_consumption_df(
+            ["PART1"], ["LOC1"], [5.0]
+        )
         
         result = calculate_time_to_stockout(qoh_df, consumption_df)
         
@@ -328,11 +352,9 @@ class TestTimeToStockoutLocationDetails:
             ],
         })
         
-        consumption_df = pl.DataFrame({
-            "part_number": ["PART1"],
-            "location": ["LOC1"],
-            "avg_daily_consumption": [5.0],
-        })
+        consumption_df = create_consumption_df(
+            ["PART1"], ["LOC1"], [5.0]
+        )
         
         result = calculate_time_to_stockout(qoh_df, consumption_df)
         
@@ -359,11 +381,9 @@ class TestTimeToStockoutDataTypes:
             ],
         })
         
-        consumption_df = pl.DataFrame({
-            "part_number": ["PART1"],
-            "location": ["LOC1"],
-            "avg_daily_consumption": [5.0],
-        })
+        consumption_df = create_consumption_df(
+            ["PART1"], ["LOC1"], [5.0]
+        )
         
         result = calculate_time_to_stockout(qoh_df, consumption_df)
         
@@ -380,11 +400,9 @@ class TestTimeToStockoutDataTypes:
             ],
         })
         
-        consumption_df = pl.DataFrame({
-            "part_number": ["PART1"],
-            "location": ["LOC1"],
-            "avg_daily_consumption": [5.0],
-        })
+        consumption_df = create_consumption_df(
+            ["PART1"], ["LOC1"], [5.0]
+        )
         
         result = calculate_time_to_stockout(qoh_df, consumption_df)
         
@@ -395,8 +413,14 @@ class TestTimeToStockoutDataTypes:
             "quantity_on_hand",
             "avg_daily_consumption",
             "days_to_stockout",
+            "days_to_stockout_lower_95ci",
+            "days_to_stockout_upper_95ci",
             "is_out_of_stock",
             "has_consumption_data",
+            "consumption_std_error",
+            "consumption_data_quality_score",
+            "consumption_confidence_level",
+            "has_sufficient_consumption_data",
             "datetime_updated",
         ]
         
@@ -451,8 +475,14 @@ class TestTimeToStockoutIntegration:
             "quantity_on_hand",
             "avg_daily_consumption",
             "days_to_stockout",
+            "days_to_stockout_lower_95ci",
+            "days_to_stockout_upper_95ci",
             "is_out_of_stock",
             "has_consumption_data",
+            "consumption_std_error",
+            "consumption_data_quality_score",
+            "consumption_confidence_level",
+            "has_sufficient_consumption_data",
             "datetime_updated",
         ]
         assert list(result.columns) == expected_columns

@@ -55,98 +55,119 @@ Calculates days until stockout per part number per location by combining current
 
 **Details:** See `src/dimensions/README.md` for full documentation.
 
-### Planned Dimensions
+### Implemented Dimensions (continued)
 
-#### 3. Reorder Recommendation (`reorder_recommendation`)
+#### 3. Parts Out of Stock (`parts_out_of_stock`)
 
-Recommends reorder when PartLeadTime > time_to_stockout per location.
+Identifies which parts are currently out of stock (QuantityAvailable <= 0) at any location.
 
-**Input Fields:**
-- From `time_to_stockout` dimension
-- From `part_receipts`: `PartNumber`, `Location`, `PartLeadTime`
+**Input:**
+- `raw_qoh_history`: Current inventory levels per location
 
 **Output:**
-- DataFrame with columns: `part_number`, `location`, `recommend_reorder`, `time_to_stockout`, `part_lead_time`, `urgency_score`
+- DataFrame with columns: `part_number`, `location`, `quantity_available`, `quantity_on_hand`, `datetime_updated`
 
-### Proposed Dimensions
+**Details:** See `src/dimensions/README.md` for full documentation.
 
 #### 4. Consumption Velocity (`consumption_velocity`)
 
 Monthly consumption rate and trend (increasing/decreasing) per location.
 
-**Input Fields:**
-- From `sales_history`: `PartNumber`, `Location`, `Quantity`, `Date`
+**Input:**
+- `raw_sales_history`: Monthly consumption data
 
 **Output:**
-- DataFrame with columns: `part_number`, `location`, `monthly_consumption`, `consumption_trend`, `avg_monthly_consumption`
+- DataFrame with columns: `part_number`, `location`, `avg_monthly_consumption`, `consumption_trend`, `num_months`, `first_date`, `last_date`, `recent_avg_consumption`, `previous_avg_consumption`
 
-**Note:** This is different from `consumption_per_part_location`, which calculates average daily consumption over the full period.
+**Details:** See `src/dimensions/README.md` for full documentation.
 
-#### 5. Parts Out of Stock (`parts_out_of_stock`)
-
-Identifies which parts are currently out of stock (QuantityAvailable <= 0) at any location.
-
-**Input Fields:**
-- From `raw_qoh_history`: `PartNumber`, `LocationDetails.Location`, `LocationDetails.QuantityAvailable`, `LocationDetails.QuantityOnHand`
-
-**Output:**
-- DataFrame with columns: `part_number`, `location`, `quantity_available`, `quantity_on_hand`, `description`, `sku`, `datetime_updated`
-
-#### 6. Location Priority (`location_priority`)
+#### 5. Location Priority (`location_priority`)
 
 Priority score based on backorder dollar value, customer type, and order fill rate per location.
 
-**Input Fields:**
-- From `sales_backorders`: `PartNumber`, `Location`, `BackOrderDollarAmount`, `CustomerType`, `OrderFillRate`, `QuantityBackOrdered`
-- From `parts_out_of_stock` dimension
+**Input:**
+- `raw_sales_backorders`: Backorder data
+- `parts_out_of_stock`: Stockout status (optional)
 
 **Output:**
-- DataFrame with columns: `part_number`, `location`, `priority_score`, `backorder_dollar_value`, `customer_type_priority`, `fill_rate_impact`
+- DataFrame with columns: `part_number`, `location`, `priority_score`, `backorder_dollar_value`, `customer_type_priority`, `fill_rate_impact`, `quantity_backordered`, `is_out_of_stock`
 
-#### 7. Backorder Impact Severity (`backorder_impact_severity`)
+**Details:** See `src/dimensions/README.md` for full documentation.
+
+#### 6. Backorder Impact Severity (`backorder_impact_severity`)
 
 Severity of backorders based on dollar value, customer type, and fill rate per location.
 
-**Input Fields:**
-- From `sales_backorders`: `PartNumber`, `Location`, `BackOrderDollarAmount`, `CustomerType`, `OrderFillRate`, `QuantityBackOrdered`
+**Input:**
+- `raw_sales_backorders`: Backorder data
 
 **Output:**
 - DataFrame with columns: `part_number`, `location`, `severity_score`, `backorder_dollar_value`, `customer_type`, `fill_rate`, `quantity_backordered`
 
-#### 8. Supplier Reliability Per Location (`supplier_reliability_per_location`)
+**Details:** See `src/dimensions/README.md` for full documentation.
 
-Supplier performance metrics (lead time variance, on-time delivery rate) per location.
+#### 7. Supplier Reliability Per Location (`supplier_reliability_per_location`)
 
-**Input Fields:**
-- From `part_receipts`: `PartNumber`, `Location`, `Supplier`, `PartLeadTime`, `DateReleased`, `DateReceived`
+Supplier performance metrics (lead time variance, on-time delivery rate) per part per location per supplier.
+
+**Note:** If Location column is missing from `part_receipts` data, calculations may be per part-supplier only (not per location). This is a limitation when location data is unavailable.
+
+**Input:**
+- `raw_part_receipts`: Receipt history with lead times
 
 **Output:**
-- DataFrame with columns: `part_number`, `location`, `supplier`, `reliability_score`, `avg_lead_time`, `lead_time_variance`, `on_time_delivery_rate`
+- DataFrame with columns: `part_number`, `location`, `supplier`, `reliability_score`, `avg_lead_time`, `lead_time_variance`, `on_time_delivery_rate`, `total_receipts`
+
+**Details:** See `src/dimensions/README.md` for full documentation.
+
+#### 8. Reorder Recommendation (`reorder_recommendation`)
+
+Recommends reorder when PartLeadTime > time_to_stockout per part per location.
+
+**Note:** Location information is preserved from `time_to_stockout` dimension even when `part_receipts` data doesn't have Location column. Lead times are joined on part_number, then location is preserved from time_to_stockout.
+
+**Input:**
+- `time_to_stockout`: Time to stockout dimension
+- `raw_part_receipts`: Lead time data
+
+**Output:**
+- DataFrame with columns: `part_number`, `location`, `recommend_reorder`, `time_to_stockout`, `part_lead_time`, `urgency_score`
+
+**Details:** See `src/dimensions/README.md` for full documentation.
 
 #### 9. PO Coverage Adequacy (`po_coverage_adequacy`)
 
-Checks if existing PO covers demand gap until arrival per location.
+Checks if existing PO covers demand gap until arrival per part per location.
 
-**Input Fields:**
-- From `time_to_stockout` dimension
-- From `part_receipts`: `PartNumber`, `Location`, `QuantityRemaining`
-- From `sales_backorders`: `PurchaseOrderDetails.ExpectedArrivalDates`, `PurchaseOrderDetails.ExpectedArrivalDates.ExpectedArrivalQty`, `PurchaseOrderDetails.Location`
-- From `consumption_velocity` dimension
+**Note:** Location information is preserved from `time_to_stockout` dimension even when `part_receipts` data doesn't have Location column. Outstanding PO quantities are joined on part_number, then location is preserved from time_to_stockout.
+
+**Input:**
+- `time_to_stockout`: Time to stockout dimension
+- `raw_sales_backorders`: Expected arrival dates and quantities
+- `raw_part_receipts`: Outstanding PO quantities
+- `consumption_per_part_location`: Consumption rates
 
 **Output:**
 - DataFrame with columns: `part_number`, `location`, `coverage_adequate`, `outstanding_po_quantity`, `days_until_arrival`, `consumption_until_arrival`, `coverage_ratio`
 
+**Details:** See `src/dimensions/README.md` for full documentation.
+
 #### 10. Expected Arrival Coverage (`expected_arrival_coverage`)
 
-Checks if expected PO arrivals will cover demand between now and arrival per location.
+Checks if expected PO arrivals will cover demand between now and arrival per part per location.
 
-**Input Fields:**
-- From `time_to_stockout` dimension
-- From `sales_backorders`: `PurchaseOrderDetails.ExpectedArrivalDates`, `PurchaseOrderDetails.ExpectedArrivalDates.ExpectedArrivalQty`, `PurchaseOrderDetails.Location`
-- From `consumption_velocity` dimension
+**Input:**
+- `time_to_stockout`: Time to stockout dimension
+- `raw_sales_backorders`: Expected arrival dates and quantities
+- `consumption_per_part_location`: Consumption rates
 
 **Output:**
 - DataFrame with columns: `part_number`, `location`, `will_cover_demand`, `days_until_arrival`, `arrival_quantity`, `consumption_until_arrival`, `coverage_ratio`
+
+**Details:** See `src/dimensions/README.md` for full documentation.
+
+### Planned Dimensions
+
 
 ## Running the Graph
 
@@ -203,7 +224,15 @@ Dimensions build on each other:
 **Current dependency chain:**
 ```
 raw_sales_history → consumption_per_part_location
+raw_sales_history → consumption_velocity
+raw_qoh_history → parts_out_of_stock
 raw_qoh_history + consumption_per_part_location → time_to_stockout
+raw_sales_backorders → location_priority (uses parts_out_of_stock)
+raw_sales_backorders → backorder_impact_severity
+raw_part_receipts → supplier_reliability_per_location
+time_to_stockout + raw_part_receipts → reorder_recommendation
+time_to_stockout + raw_sales_backorders + raw_part_receipts + consumption_per_part_location → po_coverage_adequacy
+time_to_stockout + raw_sales_backorders + consumption_per_part_location → expected_arrival_coverage
 ```
 
 See `src/dimensions/README.md` for detailed dimension documentation.

@@ -1,4 +1,7 @@
-"""Show sample data from time_to_stockout dimension."""
+"""Show sample data from time_to_stockout dimension.
+
+All calculations are per part per location (location-specific).
+"""
 
 import sys
 from pathlib import Path
@@ -6,6 +9,8 @@ from pathlib import Path
 # Add project root to path
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
+
+import polars as pl
 
 from src.dimensions.consumption import calculate_consumption_per_part_location
 from src.dimensions.time_to_stockout import calculate_time_to_stockout
@@ -38,6 +43,11 @@ def main():
     consumption_df = calculate_consumption_per_part_location(sales_df)
     print(f"✓ Calculated consumption for {len(consumption_df):,} part-location combinations")
     
+    # Show consumption data quality summary if available
+    if "has_sufficient_data" in consumption_df.columns:
+        sufficient_consumption = consumption_df.filter(pl.col("has_sufficient_data") == True).height
+        print(f"  - {sufficient_consumption:,} part-locations with sufficient consumption data (≥3 months)")
+    
     print("\nCalculating time_to_stockout dimension...")
     result = calculate_time_to_stockout(qoh_df, consumption_df)
     print(f"✓ Calculated time to stockout for {len(result):,} part-location combinations")
@@ -46,9 +56,22 @@ def main():
     print("SAMPLE DATA - time_to_stockout")
     print("=" * 100)
     
-    # Show first 10 rows
-    print("\nFirst 10 rows:")
-    print(result.head(10))
+    # Show first 10 rows with sufficient data (if available)
+    print("\nFirst 10 rows (with sufficient consumption data):")
+    sufficient_data = result.filter(
+        (pl.col("has_sufficient_consumption_data") == True) &
+        (pl.col("days_to_stockout").is_not_null()) &
+        (pl.col("days_to_stockout") > 0)
+    )
+    if len(sufficient_data) > 0:
+        print(sufficient_data.head(10))
+    else:
+        # Fallback to any rows with consumption data
+        with_consumption = result.filter(pl.col("has_consumption_data") == True)
+        if len(with_consumption) > 0:
+            print(with_consumption.head(10))
+        else:
+            print(result.head(10))
     
     # Show summary statistics
     print("\n" + "=" * 100)
@@ -74,11 +97,48 @@ def main():
     
     # No consumption data count
     no_consumption = result.filter(~result["has_consumption_data"])
-    print(f"No consumption data: {len(no_consumption):,}")
+    print(f"No consumption data: {len(no_consumption):,} ({len(no_consumption)/len(result)*100:.1f}%)")
     
     # Total inventory
     print(f"\nTotal quantity available: {result['quantity_available'].sum():,}")
     print(f"Total quantity on hand: {result['quantity_on_hand'].sum():,}")
+    
+    # Show consumption data quality info if available from consumption dimension
+    if "has_sufficient_data" in consumption_df.columns:
+        # Join to get consumption quality info for items with consumption data
+        consumption_quality = consumption_df.select([
+            "part_number",
+            "location",
+            "data_quality_score",
+            "confidence_level",
+            "has_sufficient_data",
+        ])
+        
+        result_with_quality = result.join(
+            consumption_quality,
+            on=["part_number", "location"],
+            how="left",
+        )
+        
+        # Show quality stats for items with consumption data
+        with_consumption = result_with_quality.filter(pl.col("has_consumption_data") == True)
+        if len(with_consumption) > 0 and "data_quality_score" in with_consumption.columns:
+            # Filter for non-null quality scores
+            quality_scores_df = with_consumption.filter(
+                pl.col("data_quality_score").is_not_null()
+            )
+            if len(quality_scores_df) > 0:
+                quality_scores = quality_scores_df["data_quality_score"]
+                print(f"\nConsumption Data Quality (for items with consumption data):")
+                print(f"  Mean quality score: {quality_scores.mean():.2f}/100")
+                print(f"  Median quality score: {quality_scores.median():.2f}/100")
+                
+                if "confidence_level" in with_consumption.columns:
+                    confidence_dist = with_consumption["confidence_level"].value_counts()
+                    print(f"\n  Confidence level distribution:")
+                    for row in confidence_dist.iter_rows(named=True):
+                        pct = row["count"] / len(with_consumption) * 100
+                        print(f"    {row['confidence_level']:15s}: {row['count']:6,} ({pct:5.1f}%)")
     
     # Show top 10 by days to stockout (most urgent - lowest days)
     if len(valid_stockout) > 0:

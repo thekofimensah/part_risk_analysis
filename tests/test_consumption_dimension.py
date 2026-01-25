@@ -213,6 +213,7 @@ class TestConsumptionCalculation:
         })
         result = calculate_consumption_per_part_location(df)
         
+        # Original columns (required)
         expected_cols = [
             "part_number",
             "location",
@@ -223,8 +224,21 @@ class TestConsumptionCalculation:
             "first_date",
             "last_date",
         ]
-        assert all(col in result.columns for col in expected_cols)
-        assert len(result.columns) == len(expected_cols)
+        assert all(col in result.columns for col in expected_cols), "Missing required columns"
+        
+        # New sophisticated columns (added in enhancements)
+        sophisticated_cols = [
+            "avg_daily_consumption_lower_95ci",
+            "avg_daily_consumption_upper_95ci",
+            "consumption_std_error",
+            "data_quality_score",
+            "confidence_level",
+            "has_sufficient_data",
+        ]
+        assert all(col in result.columns for col in sophisticated_cols), "Missing sophisticated columns"
+        
+        # Total should be original + sophisticated columns
+        assert len(result.columns) == len(expected_cols) + len(sophisticated_cols)
 
     def test_output_data_types(self):
         """Test that output has correct data types."""
@@ -237,14 +251,23 @@ class TestConsumptionCalculation:
         })
         result = calculate_consumption_per_part_location(df)
         
+        # Original columns
         assert result["part_number"].dtype == pl.Utf8
         assert result["location"].dtype == pl.Utf8
         assert result["total_quantity"].dtype == pl.Int64
         assert result["total_days"].dtype == pl.Int64
         assert result["avg_daily_consumption"].dtype == pl.Float64
-        assert result["num_months"].dtype == pl.UInt32
+        assert result["num_months"].dtype == pl.Int64  # Changed from UInt32 to Int64
         assert result["first_date"].dtype == pl.Utf8
         assert result["last_date"].dtype == pl.Utf8
+        
+        # New sophisticated columns
+        assert result["avg_daily_consumption_lower_95ci"].dtype == pl.Float64
+        assert result["avg_daily_consumption_upper_95ci"].dtype == pl.Float64
+        assert result["consumption_std_error"].dtype == pl.Float64
+        assert result["data_quality_score"].dtype == pl.Float64
+        assert result["confidence_level"].dtype == pl.Utf8
+        assert result["has_sufficient_data"].dtype == pl.Boolean
 
     def test_negative_quantities_filtered(self):
         """Test that negative quantities are filtered out."""

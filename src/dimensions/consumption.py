@@ -4,8 +4,16 @@ This module provides functions to calculate consumption metrics from sales_histo
 The main function aggregates monthly consumption data to produce average daily consumption
 rates per part number per location.
 
-The calculation uses the full period from the earliest date (first_date) to today,
-not just the sum of days in months with data. This provides a true average daily rate.
+Design Rationale:
+- Uses the full period from the earliest date (first_date) to today, not just the sum
+  of days in months with data. This provides a true average daily rate over the entire
+  period, accounting for months with zero consumption (which are still part of the
+  time period).
+- Location-specific calculation ensures consumption rates reflect location-specific
+  demand patterns, which is critical for location-specific inventory planning.
+- Filters negative quantities (returns/adjustments) to focus on actual consumption.
+- Aggregates across consumption types (Domestic, International, Kits, etc.) to get
+  total consumption per month, avoiding double-counting.
 
 Example:
     >>> from src.dimensions.consumption import calculate_consumption_per_part_location
@@ -28,6 +36,13 @@ from datetime import datetime
 from typing import Any
 
 import polars as pl
+
+from src.dimensions._statistical_utils import (
+    calculate_confidence_interval,
+    calculate_data_quality_score,
+    calculate_exponential_smoothing,
+    get_confidence_level,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -79,6 +94,22 @@ def calculate_consumption_per_part_location(
     Calculates consumption from the earliest available date to today, providing
     a true average daily rate over the entire period (not just months with data).
     
+    Design Rationale:
+    - Full Period Calculation: Uses the full period from first_date to today, not just
+      the sum of days in months with data. This provides a true average daily rate that
+      accounts for months with zero consumption (which are still part of the time period).
+      Example: If a part had consumption in Jan 2022 and Jan 2024, the average is
+      calculated over the entire 2-year period, not just 62 days (31 + 31).
+    - Location-Specific: Calculates per location because consumption rates vary
+      significantly by location (regional demand, local market conditions, warehouse
+      characteristics). This is essential for location-specific inventory planning.
+    - Type Aggregation: Aggregates across consumption types (Domestic, International,
+      Kits, etc.) within each month to get total consumption, avoiding double-counting
+      when multiple types exist for the same month.
+    - Filtering: Filters out negative quantities (returns/adjustments) and zero
+      quantities to focus on actual consumption. Negative quantities represent returns
+      or adjustments, not consumption.
+    
     Args:
         sales_history_df: Polars DataFrame with sales_history data.
             Expected columns: Date, PartNumber, Location, Quantity, Type.
@@ -90,9 +121,15 @@ def calculate_consumption_per_part_location(
             - total_quantity: Total quantity consumed across all months with data
             - total_days: Total days from first_date to today (inclusive)
             - avg_daily_consumption: Average daily consumption (total_quantity / total_days)
+            - avg_daily_consumption_lower_95ci: Lower bound of 95% confidence interval
+            - avg_daily_consumption_upper_95ci: Upper bound of 95% confidence interval
+            - consumption_std_error: Standard error of consumption estimate
             - num_months: Number of months with consumption data
             - first_date: First date with consumption
             - last_date: Last date with consumption
+            - data_quality_score: Data quality score (0-100, higher = more reliable)
+            - confidence_level: Confidence level ("high", "medium", "low", "insufficient")
+            - has_sufficient_data: Boolean indicating if sufficient data exists (≥3 months)
     """
     if sales_history_df.is_empty():
         LOGGER.warning("Empty sales_history DataFrame provided")
@@ -103,9 +140,15 @@ def calculate_consumption_per_part_location(
                 "total_quantity": pl.Int64,
                 "total_days": pl.Int64,
                 "avg_daily_consumption": pl.Float64,
+                "avg_daily_consumption_lower_95ci": pl.Float64,
+                "avg_daily_consumption_upper_95ci": pl.Float64,
+                "consumption_std_error": pl.Float64,
                 "num_months": pl.Int64,
                 "first_date": pl.Utf8,
                 "last_date": pl.Utf8,
+                "data_quality_score": pl.Float64,
+                "confidence_level": pl.Utf8,
+                "has_sufficient_data": pl.Boolean,
             }
         )
     
@@ -122,9 +165,15 @@ def calculate_consumption_per_part_location(
                 "total_quantity": pl.Int64,
                 "total_days": pl.Int64,
                 "avg_daily_consumption": pl.Float64,
+                "avg_daily_consumption_lower_95ci": pl.Float64,
+                "avg_daily_consumption_upper_95ci": pl.Float64,
+                "consumption_std_error": pl.Float64,
                 "num_months": pl.Int64,
                 "first_date": pl.Utf8,
                 "last_date": pl.Utf8,
+                "data_quality_score": pl.Float64,
+                "confidence_level": pl.Utf8,
+                "has_sufficient_data": pl.Boolean,
             }
         )
     
@@ -140,8 +189,8 @@ def calculate_consumption_per_part_location(
     )
     
     # Then aggregate by PartNumber and Location across all months
-    # Calculate total quantity and date range
-    result = (
+    # Calculate total quantity and date range, including monthly quantities for CI calculation
+    basic_stats = (
         monthly_agg.group_by(["PartNumber", "Location"])
         .agg(
             [
@@ -149,48 +198,151 @@ def calculate_consumption_per_part_location(
                 pl.count("Date").alias("num_months"),
                 pl.min("Date").alias("first_date"),
                 pl.max("Date").alias("last_date"),
+                # Keep monthly quantities for confidence interval calculation
+                pl.col("monthly_quantity").alias("monthly_quantities"),
             ]
         )
-        .with_columns(
-            [
-                # Calculate total days from first_date to today (inclusive)
-                # This gives us the full period, not just months with data
-                pl.col("first_date")
-                .map_elements(
-                    lambda date_str: (
-                        datetime.now().date()
-                        - datetime.strptime(date_str, "%Y-%m-%d").date()
-                    ).days
-                    + 1,  # +1 to include both start and end dates
-                    return_dtype=pl.Int64,
-                )
-                .alias("total_days"),
-                pl.col("PartNumber").alias("part_number"),
-                pl.col("Location").alias("location"),
-            ]
-        )
-        .with_columns(
-            [
-                # Calculate average daily consumption: total_quantity / total_days_from_first_to_today
-                (pl.col("total_quantity") / pl.col("total_days")).alias(
-                    "avg_daily_consumption"
-                ),
-            ]
-        )
-        .select(
-            [
-                "part_number",
-                "location",
-                "total_quantity",
-                "total_days",
-                "avg_daily_consumption",
-                "num_months",
-                "first_date",
-                "last_date",
-            ]
-        )
-        .sort(["part_number", "location"])
     )
+    
+    # Calculate confidence intervals and data quality metrics per part-location
+    result_rows = []
+    for row in basic_stats.iter_rows(named=True):
+        part_number = row["PartNumber"]
+        location = row["Location"]
+        total_quantity = row["total_quantity"]
+        num_months = row["num_months"]
+        first_date = row["first_date"]
+        last_date = row["last_date"]
+        monthly_quantities = row["monthly_quantities"]
+        
+        # Calculate total days from first_date to today
+        first_date_obj = datetime.strptime(first_date, "%Y-%m-%d").date()
+        total_days = (datetime.now().date() - first_date_obj).days + 1
+        
+        # Calculate average daily consumption
+        avg_daily_consumption = total_quantity / total_days if total_days > 0 else 0.0
+        
+        # Calculate confidence interval for daily consumption
+        # Convert monthly quantities to daily rates for CI calculation
+        # monthly_quantities is a Polars Series from the aggregation
+        monthly_list = []
+        if monthly_quantities is not None:
+            # Convert to list if it's a Series
+            if hasattr(monthly_quantities, 'to_list'):
+                monthly_list = monthly_quantities.to_list()
+            elif isinstance(monthly_quantities, list):
+                monthly_list = monthly_quantities
+            elif hasattr(monthly_quantities, '__iter__'):
+                monthly_list = list(monthly_quantities)
+        
+        if len(monthly_list) >= 2:
+            # Calculate daily consumption per month (approximate: monthly_qty / days_in_month)
+            # Then scale to match the overall avg_daily_consumption calculation
+            daily_consumptions = []
+            for monthly_qty in monthly_list:
+                if monthly_qty is not None:
+                    try:
+                        # Approximate: assume 30.44 days per month on average
+                        daily_consumptions.append(float(monthly_qty) / 30.44)
+                    except (ValueError, TypeError):
+                        pass
+            
+            if len(daily_consumptions) >= 2:
+                daily_series = pl.Series("daily", daily_consumptions)
+                mean_val, lower_ci_raw, upper_ci_raw = calculate_confidence_interval(daily_series, 0.95)
+                
+                # The CI is calculated from monthly variations, but we need to scale it
+                # to match the overall calculation (total_quantity / total_days)
+                # The mean from monthly data should be close to avg_daily_consumption
+                # Adjust CI to be relative to the overall average
+                if mean_val is not None and mean_val > 0:
+                    # Scale factor: how much the overall average differs from monthly mean
+                    scale_factor = avg_daily_consumption / mean_val if mean_val > 0 else 1.0
+                    lower_ci = lower_ci_raw * scale_factor if lower_ci_raw is not None else avg_daily_consumption
+                    upper_ci = upper_ci_raw * scale_factor if upper_ci_raw is not None else avg_daily_consumption
+                else:
+                    lower_ci = avg_daily_consumption
+                    upper_ci = avg_daily_consumption
+                
+                # Calculate standard error (scaled)
+                std_dev = pl.Series(daily_consumptions).std()
+                if std_dev is not None and mean_val is not None and mean_val > 0:
+                    scale_factor = avg_daily_consumption / mean_val
+                    std_error = (std_dev / (len(daily_consumptions) ** 0.5)) * scale_factor
+                else:
+                    std_error = None
+            else:
+                mean_val = avg_daily_consumption
+                lower_ci = avg_daily_consumption
+                upper_ci = avg_daily_consumption
+                std_error = None
+        else:
+            mean_val = avg_daily_consumption
+            lower_ci = avg_daily_consumption
+            upper_ci = avg_daily_consumption
+            std_error = None
+        
+        # Calculate data quality score
+        # Estimate total months span (from first_date to today)
+        total_months_span = total_days / 30.44
+        
+        # Calculate days since last data
+        last_date_obj = datetime.strptime(last_date, "%Y-%m-%d").date()
+        days_since_last = (datetime.now().date() - last_date_obj).days
+        
+        data_quality = calculate_data_quality_score(
+            num_months_with_data=num_months,
+            total_months_span=total_months_span,
+            days_since_last_data=days_since_last,
+        )
+        
+        # Get confidence level
+        confidence_level = get_confidence_level(num_months, min_months=3)
+        has_sufficient_data = num_months >= 3
+        
+        result_rows.append({
+            "part_number": part_number,
+            "location": location,
+            "total_quantity": total_quantity,
+            "total_days": total_days,
+            "avg_daily_consumption": avg_daily_consumption,
+            "avg_daily_consumption_lower_95ci": lower_ci,
+            "avg_daily_consumption_upper_95ci": upper_ci,
+            "consumption_std_error": std_error,
+            "num_months": num_months,
+            "first_date": first_date,
+            "last_date": last_date,
+            "data_quality_score": data_quality,
+            "confidence_level": confidence_level,
+            "has_sufficient_data": has_sufficient_data,
+        })
+    
+    result = pl.DataFrame(result_rows)
+    
+    # Fill nulls in CI columns
+    result = result.with_columns([
+        pl.col("avg_daily_consumption_lower_95ci").fill_null(pl.col("avg_daily_consumption")),
+        pl.col("avg_daily_consumption_upper_95ci").fill_null(pl.col("avg_daily_consumption")),
+        pl.col("consumption_std_error").fill_null(0.0),
+    ])
+    
+    # Select and sort final columns
+    result = result.select([
+        "part_number",
+        "location",
+        "total_quantity",
+        "total_days",
+        "avg_daily_consumption",
+        "avg_daily_consumption_lower_95ci",
+        "avg_daily_consumption_upper_95ci",
+        "consumption_std_error",
+        "num_months",
+        "first_date",
+        "last_date",
+        "data_quality_score",
+        "confidence_level",
+        "has_sufficient_data",
+    ]).sort(["part_number", "location"])
     
     LOGGER.info(
         "Calculated consumption for %d part-location combinations",

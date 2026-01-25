@@ -202,7 +202,7 @@ class TestMajorIndicesAccess:
                 else:
                     count = total
                 accessible_indices.append((index_name, count))
-            except Exception as e:
+    except Exception as e:
                 pytest.fail(f"Index {index_name} is not accessible: {e}")
         
         LOGGER.info("✓ All major indices are accessible:")
