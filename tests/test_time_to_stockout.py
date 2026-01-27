@@ -62,7 +62,7 @@ class TestTimeToStockoutBasic:
             "DateTimeUpdated": ["2025-01-15T10:00:00"],
             "LocationDetails": [
                 [
-                    {"Location": "LOC1", "QuantityAvailable": 100, "QuantityOnHand": 100}
+                    {"Location": "LOC1", "QuantityAvailable": 100, "TotalAvailability": 100}
                 ]
             ],
         })
@@ -94,8 +94,8 @@ class TestTimeToStockoutBasic:
             "PartNumber": ["PART1", "PART1"],
             "DateTimeUpdated": ["2025-01-15T10:00:00", "2025-01-15T10:00:00"],
             "LocationDetails": [
-                [{"Location": "LOC1", "QuantityAvailable": 100, "QuantityOnHand": 100}],
-                [{"Location": "LOC2", "QuantityAvailable": 50, "QuantityOnHand": 50}],
+                [{"Location": "LOC1", "QuantityAvailable": 100, "TotalAvailability": 100}],
+                [{"Location": "LOC2", "QuantityAvailable": 50, "TotalAvailability": 50}],
             ],
         })
         
@@ -119,8 +119,8 @@ class TestTimeToStockoutBasic:
             "PartNumber": ["PART1", "PART2"],
             "DateTimeUpdated": ["2025-01-15T10:00:00", "2025-01-15T10:00:00"],
             "LocationDetails": [
-                [{"Location": "LOC1", "QuantityAvailable": 100, "QuantityOnHand": 100}],
-                [{"Location": "LOC1", "QuantityAvailable": 200, "QuantityOnHand": 200}],
+                [{"Location": "LOC1", "QuantityAvailable": 100, "TotalAvailability": 100}],
+                [{"Location": "LOC1", "QuantityAvailable": 200, "TotalAvailability": 200}],
             ],
         })
         
@@ -148,7 +148,7 @@ class TestTimeToStockoutEdgeCases:
             "PartNumber": ["PART1"],
             "DateTimeUpdated": ["2025-01-15T10:00:00"],
             "LocationDetails": [
-                [{"Location": "LOC1", "QuantityAvailable": 0, "QuantityOnHand": 0}]
+                [{"Location": "LOC1", "QuantityAvailable": 0, "TotalAvailability": 0}]
             ],
         })
         
@@ -170,7 +170,7 @@ class TestTimeToStockoutEdgeCases:
             "PartNumber": ["PART1"],
             "DateTimeUpdated": ["2025-01-15T10:00:00"],
             "LocationDetails": [
-                [{"Location": "LOC1", "QuantityAvailable": -10, "QuantityOnHand": -10}]
+                [{"Location": "LOC1", "QuantityAvailable": -10, "TotalAvailability": -10}]
             ],
         })
         
@@ -190,7 +190,7 @@ class TestTimeToStockoutEdgeCases:
             "PartNumber": ["PART1"],
             "DateTimeUpdated": ["2025-01-15T10:00:00"],
             "LocationDetails": [
-                [{"Location": "LOC1", "QuantityAvailable": 100, "QuantityOnHand": 100}]
+                [{"Location": "LOC1", "QuantityAvailable": 100, "TotalAvailability": 100}]
             ],
         })
         
@@ -214,7 +214,7 @@ class TestTimeToStockoutEdgeCases:
             "PartNumber": ["PART1"],
             "DateTimeUpdated": ["2025-01-15T10:00:00"],
             "LocationDetails": [
-                [{"Location": "LOC1", "QuantityAvailable": 100, "QuantityOnHand": 100}]
+                [{"Location": "LOC1", "QuantityAvailable": 100, "TotalAvailability": 100}]
             ],
         })
         
@@ -235,7 +235,7 @@ class TestTimeToStockoutEdgeCases:
             "PartNumber": ["PART1"],
             "DateTimeUpdated": ["2025-01-15T10:00:00"],
             "LocationDetails": [
-                [{"Location": "LOC1", "QuantityAvailable": 100, "QuantityOnHand": 100}]
+                [{"Location": "LOC1", "QuantityAvailable": 100, "TotalAvailability": 100}]
             ],
         })
         
@@ -273,7 +273,7 @@ class TestTimeToStockoutEdgeCases:
             "PartNumber": ["PART1"],
             "DateTimeUpdated": ["2025-01-15T10:00:00"],
             "LocationDetails": [
-                [{"Location": "LOC1", "QuantityAvailable": 100, "QuantityOnHand": 100}]
+                [{"Location": "LOC1", "QuantityAvailable": 100, "TotalAvailability": 100}]
             ],
         })
         
@@ -297,8 +297,8 @@ class TestTimeToStockoutLocationDetails:
             "DateTimeUpdated": ["2025-01-15T10:00:00"],
             "LocationDetails": [
                 [
-                    {"Location": "LOC1", "QuantityAvailable": 100, "QuantityOnHand": 100},
-                    {"Location": "LOC2", "QuantityAvailable": 50, "QuantityOnHand": 50},
+                    {"Location": "LOC1", "QuantityAvailable": 100, "TotalAvailability": 100},
+                    {"Location": "LOC2", "QuantityAvailable": 50, "TotalAvailability": 50},
                 ]
             ],
         })
@@ -317,8 +317,22 @@ class TestTimeToStockoutLocationDetails:
         loc2 = result.filter(pl.col("location") == "LOC2")
         assert loc2["days_to_stockout"][0] == 25.0
 
-    def test_missing_quantity_on_hand(self):
-        """Test handling when QuantityOnHand is missing or null."""
+    def test_total_availability_used_when_present(self):
+        """Test that LocationDetails.TotalAvailability is used for total_availability output."""
+        qoh_df = pl.DataFrame({
+            "PartNumber": ["PART1"],
+            "DateTimeUpdated": ["2025-01-15T10:00:00"],
+            "LocationDetails": [
+                [{"Location": "LOC1", "QuantityAvailable": 80, "TotalAvailability": 120}]
+            ],
+        })
+        consumption_df = create_consumption_df(["PART1"], ["LOC1"], [5.0])
+        result = calculate_time_to_stockout(qoh_df, consumption_df)
+        assert result["quantity_available"][0] == 80
+        assert result["total_availability"][0] == 120
+
+    def test_missing_total_availability(self):
+        """Test handling when TotalAvailability is missing or null."""
         qoh_df = pl.DataFrame({
             "PartNumber": ["PART1"],
             "DateTimeUpdated": ["2025-01-15T10:00:00"],
@@ -327,7 +341,7 @@ class TestTimeToStockoutLocationDetails:
                     {
                         "Location": "LOC1",
                         "QuantityAvailable": 100,
-                        # QuantityOnHand missing
+                        # TotalAvailability missing
                     }
                 ]
             ],
@@ -340,7 +354,7 @@ class TestTimeToStockoutLocationDetails:
         result = calculate_time_to_stockout(qoh_df, consumption_df)
         
         assert result["quantity_available"][0] == 100
-        assert result["quantity_on_hand"][0] == 0  # Should default to 0
+        assert result["total_availability"][0] == 0  # Should default to 0
 
     def test_missing_datetime_updated(self):
         """Test handling when DateTimeUpdated is missing."""
@@ -348,7 +362,7 @@ class TestTimeToStockoutLocationDetails:
             "PartNumber": ["PART1"],
             # DateTimeUpdated missing
             "LocationDetails": [
-                [{"Location": "LOC1", "QuantityAvailable": 100, "QuantityOnHand": 100}]
+                [{"Location": "LOC1", "QuantityAvailable": 100, "TotalAvailability": 100}]
             ],
         })
         
@@ -375,7 +389,7 @@ class TestTimeToStockoutDataTypes:
                     {
                         "Location": "LOC1",
                         "QuantityAvailable": "100",  # String instead of int
-                        "QuantityOnHand": "100",
+                        "TotalAvailability": "100",
                     }
                 ]
             ],
@@ -396,7 +410,7 @@ class TestTimeToStockoutDataTypes:
             "PartNumber": ["PART1"],
             "DateTimeUpdated": ["2025-01-15T10:00:00"],
             "LocationDetails": [
-                [{"Location": "LOC1", "QuantityAvailable": 100, "QuantityOnHand": 100}]
+                [{"Location": "LOC1", "QuantityAvailable": 100, "TotalAvailability": 100}]
             ],
         })
         
@@ -410,7 +424,7 @@ class TestTimeToStockoutDataTypes:
             "part_number",
             "location",
             "quantity_available",
-            "quantity_on_hand",
+            "total_availability",
             "avg_daily_consumption",
             "days_to_stockout",
             "days_to_stockout_lower_95ci",
@@ -428,7 +442,7 @@ class TestTimeToStockoutDataTypes:
         assert result["part_number"].dtype == pl.Utf8
         assert result["location"].dtype == pl.Utf8
         assert result["quantity_available"].dtype == pl.Int64
-        assert result["quantity_on_hand"].dtype == pl.Int64
+        assert result["total_availability"].dtype == pl.Int64
         assert result["avg_daily_consumption"].dtype == pl.Float64
         assert result["days_to_stockout"].dtype == pl.Float64
         assert result["is_out_of_stock"].dtype == pl.Boolean
@@ -472,7 +486,7 @@ class TestTimeToStockoutIntegration:
             "part_number",
             "location",
             "quantity_available",
-            "quantity_on_hand",
+            "total_availability",
             "avg_daily_consumption",
             "days_to_stockout",
             "days_to_stockout_lower_95ci",
@@ -491,7 +505,7 @@ class TestTimeToStockoutIntegration:
         assert result["part_number"].dtype == pl.Utf8
         assert result["location"].dtype == pl.Utf8
         assert result["quantity_available"].dtype == pl.Int64
-        assert result["quantity_on_hand"].dtype == pl.Int64
+        assert result["total_availability"].dtype == pl.Int64
         assert result["avg_daily_consumption"].dtype == pl.Float64
         assert result["days_to_stockout"].dtype == pl.Float64
         assert result["is_out_of_stock"].dtype == pl.Boolean

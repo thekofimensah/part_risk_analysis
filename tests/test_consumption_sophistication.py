@@ -22,7 +22,7 @@ class TestConsumptionConfidenceIntervals:
             "PartNumber": ["PART1"] * 5,
             "Location": ["LOC1"] * 5,
             "Quantity": [30, 35, 28, 32, 31],  # Relatively stable consumption
-            "Type": ["Domestic"] * 5,
+            "Type": ["All"] * 5,
         })
         
         result = calculate_consumption_per_part_location(df)
@@ -47,7 +47,7 @@ class TestConsumptionConfidenceIntervals:
             "PartNumber": ["PART1"],
             "Location": ["LOC1"],
             "Quantity": [30],
-            "Type": ["Domestic"],
+            "Type": ["All"],
         })
         
         result = calculate_consumption_per_part_location(df)
@@ -68,7 +68,7 @@ class TestDataQualityScores:
             "PartNumber": ["PART1"] * 4,
             "Location": ["LOC1"] * 4,
             "Quantity": [30, 35, 28, 32],
-            "Type": ["Domestic"] * 4,
+            "Type": ["All"] * 4,
         })
         
         result = calculate_consumption_per_part_location(df)
@@ -103,7 +103,7 @@ class TestDataQualityScores:
             "PartNumber": ["PART1"] * 12,
             "Location": ["LOC1"] * 12,
             "Quantity": quantities,
-            "Type": ["Domestic"] * 12,
+            "Type": ["All"] * 12,
         })
         
         result = calculate_consumption_per_part_location(df)
@@ -123,7 +123,7 @@ class TestDataQualityScores:
             "PartNumber": ["PART1"] * 2,
             "Location": ["LOC1"] * 2,
             "Quantity": [30, 35],
-            "Type": ["Domestic"] * 2,
+            "Type": ["All"] * 2,
         })
         
         result = calculate_consumption_per_part_location(df)
@@ -145,7 +145,7 @@ class TestConsumptionBackwardCompatibility:
             "PartNumber": ["PART1"] * 2,
             "Location": ["LOC1"] * 2,
             "Quantity": [30, 35],
-            "Type": ["Domestic"] * 2,
+            "Type": ["All"] * 2,
         })
         
         result = calculate_consumption_per_part_location(df)
@@ -172,7 +172,7 @@ class TestConsumptionBackwardCompatibility:
             "PartNumber": ["PART1"] * 2,
             "Location": ["LOC1"] * 2,
             "Quantity": [30, 35],
-            "Type": ["Domestic"] * 2,
+            "Type": ["All"] * 2,
         })
         
         result = calculate_consumption_per_part_location(df)
@@ -225,7 +225,7 @@ class TestConsumptionEdgeCases:
             "PartNumber": ["PART1"],
             "Location": ["LOC1"],
             "Quantity": [30],
-            "Type": ["Domestic"],
+            "Type": ["All"],
         })
         
         result = calculate_consumption_per_part_location(df)
@@ -244,7 +244,7 @@ class TestConsumptionEdgeCases:
             "PartNumber": ["PART1", "PART1", "PART2", "PART2"],
             "Location": ["LOC1", "LOC1", "LOC2", "LOC2"],
             "Quantity": [30, 35, 20, 25],
-            "Type": ["Domestic"] * 4,
+            "Type": ["All"] * 4,
         })
         
         result = calculate_consumption_per_part_location(df)

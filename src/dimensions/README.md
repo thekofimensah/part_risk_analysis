@@ -188,7 +188,7 @@ The dimension produces a DataFrame with the following columns:
 - `part_number` (str): Part number identifier
 - `location` (str): Location code where inventory is tracked
 - `quantity_available` (int64): Current quantity available for sale at location
-- `quantity_on_hand` (int64): Current quantity on hand at location
+- `total_availability` (int64): Total availability at location (LocationDetails.TotalAvailability)
 - `avg_daily_consumption` (float64): Average daily consumption rate (from consumption dimension)
 - `days_to_stockout` (float64): **Days until stockout** = quantity_available / avg_daily_consumption
   - `0.0` if already out of stock (quantity <= 0)
@@ -225,7 +225,7 @@ The dimension produces a DataFrame with the following columns:
   - `LocationDetails`: Nested array with per-location inventory
     - `LocationDetails.Location`: Location code
     - `LocationDetails.QuantityAvailable`: Quantity available at location
-    - `LocationDetails.QuantityOnHand`: Quantity on hand at location
+    - `LocationDetails.TotalAvailability`: Total availability at location
   - `DateTimeUpdated`: Snapshot timestamp
 - **consumption_per_part_location**: Average daily consumption rates (from consumption dimension)
 
@@ -299,7 +299,7 @@ pytest tests/test_time_to_stockout.py -v -m integration
 
 The `qoh_history` index stores `LocationDetails` as a nested array of structs. The dimension:
 1. Explodes the `LocationDetails` array using Polars `explode()`
-2. Extracts fields from the struct: `Location`, `QuantityAvailable`, `QuantityOnHand`
+2. Extracts fields from the struct: `Location`, `QuantityAvailable`, `TotalAvailability`
 3. Creates one row per part-location combination
 
 #### Days to Stockout Calculation
@@ -325,7 +325,7 @@ Identifies which parts are currently out of stock (QuantityAvailable <= 0) at an
 ### Design Rationale
 
 - **Purpose**: Provides a critical alert for immediate stockout situations that require urgent attention. This is a foundational dimension that other dimensions (like location_priority) depend on.
-- **QuantityAvailable vs QuantityOnHand**: Uses QuantityAvailable because it accounts for reserved/allocated inventory, providing a more accurate picture of what's actually available for sale. A part may have QuantityOnHand > 0 but QuantityAvailable <= 0 if inventory is reserved for existing orders.
+- **QuantityAvailable vs TotalAvailability**: Uses QuantityAvailable for stockout/availability logic because it accounts for reserved/allocated inventory. TotalAvailability (on-hand + available + make) is exposed as `total_availability` for reference.
 - **Location-Specific**: Identifies stockouts per location because restocking decisions are location-specific. A part may be out of stock at one location but available at another, requiring different actions.
 - **Most Recent Snapshot**: Uses the most recent inventory snapshot per part-location to ensure current status (inventory data may have multiple snapshots over time).
 - **Simple Threshold**: Uses <= 0 threshold for clarity - any non-positive available quantity indicates a stockout situation.
@@ -335,7 +335,7 @@ Identifies which parts are currently out of stock (QuantityAvailable <= 0) at an
 - `part_number` (str): Part number identifier
 - `location` (str): Location code
 - `quantity_available` (int64): Current quantity available (<= 0 for out of stock)
-- `quantity_on_hand` (int64): Current quantity on hand
+- `total_availability` (int64): Total availability at location (LocationDetails.TotalAvailability)
 - `datetime_updated` (str): Most recent inventory snapshot timestamp
 
 ### Calculation Method

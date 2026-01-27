@@ -101,7 +101,7 @@ def main():
     
     # Total inventory
     print(f"\nTotal quantity available: {result['quantity_available'].sum():,}")
-    print(f"Total quantity on hand: {result['quantity_on_hand'].sum():,}")
+    print(f"Total availability: {result['total_availability'].sum():,}")
     
     # Show consumption data quality info if available from consumption dimension
     if "has_sufficient_data" in consumption_df.columns:

@@ -81,7 +81,7 @@ class TestConsumptionCalculation:
             "PartNumber": ["PART1", "PART1"],
             "Location": ["LOC1", "LOC1"],
             "Quantity": [0, -5],
-            "Type": ["Domestic", "Domestic"],
+            "Type": ["All", "All"],
         })
         result = calculate_consumption_per_part_location(df)
         
@@ -97,7 +97,7 @@ class TestConsumptionCalculation:
             "PartNumber": ["PART1"],
             "Location": ["LOC1"],
             "Quantity": [31],  # 31 units in January
-            "Type": ["Domestic"],
+            "Type": ["All"],
         })
         result = calculate_consumption_per_part_location(df)
         
@@ -123,7 +123,7 @@ class TestConsumptionCalculation:
             "PartNumber": ["PART1", "PART1", "PART1"],
             "Location": ["LOC1", "LOC1", "LOC1"],
             "Quantity": [31, 28, 62],  # 31 in Jan, 28 in Feb, 62 in Mar
-            "Type": ["Domestic", "Domestic", "Domestic"],
+            "Type": ["All", "All", "All"],
         })
         result = calculate_consumption_per_part_location(df)
         
@@ -149,7 +149,7 @@ class TestConsumptionCalculation:
             "PartNumber": ["PART1", "PART1", "PART1"],
             "Location": ["LOC1", "LOC1", "LOC1"],
             "Quantity": [10, 15, 28],  # 10 + 15 = 25 in Jan, 28 in Feb
-            "Type": ["Domestic", "International", "Domestic"],
+            "Type": ["All", "All", "All"],
         })
         result = calculate_consumption_per_part_location(df)
         
@@ -171,7 +171,7 @@ class TestConsumptionCalculation:
             "PartNumber": ["PART1", "PART2", "PART1"],
             "Location": ["LOC1", "LOC1", "LOC2"],
             "Quantity": [31, 31, 28],
-            "Type": ["Domestic", "Domestic", "Domestic"],
+            "Type": ["All", "All", "All"],
         })
         result = calculate_consumption_per_part_location(df)
         
@@ -188,7 +188,7 @@ class TestConsumptionCalculation:
             "PartNumber": ["PART1", "PART1"],
             "Location": ["LOC1", "LOC1"],
             "Quantity": [28, 29],
-            "Type": ["Domestic", "Domestic"],
+            "Type": ["All", "All"],
         })
         result = calculate_consumption_per_part_location(df)
         
@@ -209,7 +209,7 @@ class TestConsumptionCalculation:
             "PartNumber": ["PART1"],
             "Location": ["LOC1"],
             "Quantity": [31],
-            "Type": ["Domestic"],
+            "Type": ["All"],
         })
         result = calculate_consumption_per_part_location(df)
         
@@ -247,7 +247,7 @@ class TestConsumptionCalculation:
             "PartNumber": ["PART1"],
             "Location": ["LOC1"],
             "Quantity": [31],
-            "Type": ["Domestic"],
+            "Type": ["All"],
         })
         result = calculate_consumption_per_part_location(df)
         
@@ -278,7 +278,7 @@ class TestConsumptionCalculation:
             "PartNumber": ["PART1", "PART1"],
             "Location": ["LOC1", "LOC1"],
             "Quantity": [31, -5],  # Negative should be filtered
-            "Type": ["Domestic", "Domestic"],
+            "Type": ["All", "All"],
         })
         result = calculate_consumption_per_part_location(df)
         
@@ -300,7 +300,7 @@ class TestConsumptionCalculation:
             "PartNumber": ["PART1", "PART1"],
             "Location": ["LOC1", "LOC1"],
             "Quantity": [31, 0],  # Zero should be filtered
-            "Type": ["Domestic", "Domestic"],
+            "Type": ["All", "All"],
         })
         result = calculate_consumption_per_part_location(df)
         
@@ -332,7 +332,7 @@ class TestConsumptionWithRealData:
             "PartNumber": ["PART1", "PART1", "PART1", "PART1", "PART1"],
             "Location": ["LOC1", "LOC1", "LOC1", "LOC1", "LOC1"],
             "Quantity": [10, 20, 30, 40, 50],
-            "Type": ["Domestic", "Domestic", "International", "Domestic", "Kits"],
+            "Type": ["All", "All", "All", "All", "All"],
             "SKU": ["SKU1", "SKU1", "SKU1", "SKU1", "SKU1"],
         })
         result = calculate_consumption_per_part_location(df)
@@ -363,7 +363,7 @@ class TestConsumptionWithRealData:
             "PartNumber": ["PART1"],
             "Location": ["LOC1"],
             "Quantity": [30],
-            "Type": ["Domestic"],
+            "Type": ["All"],
         })
         result = calculate_consumption_per_part_location(df)
         
@@ -380,7 +380,7 @@ class TestConsumptionWithRealData:
             "PartNumber": ["PART1"],
             "Location": ["LOC1"],
             "Quantity": [62],
-            "Type": ["Domestic"],
+            "Type": ["All"],
         })
         result = calculate_consumption_per_part_location(df)
         

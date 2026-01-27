@@ -37,7 +37,7 @@ def parts_out_of_stock(
             - part_number: Part number
             - location: Location code
             - quantity_available: Current quantity available (<= 0 for out of stock)
-            - quantity_on_hand: Current quantity on hand
+            - total_availability: Total availability at location (LocationDetails.TotalAvailability)
             - datetime_updated: Most recent inventory snapshot timestamp
     """
     context.log.info("Calculating parts out of stock dimension...")
@@ -49,7 +49,7 @@ def parts_out_of_stock(
                 "part_number": pl.Utf8,
                 "location": pl.Utf8,
                 "quantity_available": pl.Int64,
-                "quantity_on_hand": pl.Int64,
+                "total_availability": pl.Int64,
                 "datetime_updated": pl.Utf8,
             }
         )

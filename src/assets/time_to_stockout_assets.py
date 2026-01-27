@@ -50,7 +50,7 @@ def time_to_stockout(
             - part_number: Part number
             - location: Location code
             - quantity_available: Current quantity available at location
-            - quantity_on_hand: Current quantity on hand at location
+            - total_availability: Total availability at location (LocationDetails.TotalAvailability)
             - avg_daily_consumption: Average daily consumption rate
             - days_to_stockout: Days until stockout (None if no consumption or already out)
             - days_to_stockout_lower_95ci: Lower bound of 95% prediction interval (worst case)
@@ -70,7 +70,7 @@ def time_to_stockout(
                 "part_number": pl.Utf8,
                 "location": pl.Utf8,
                 "quantity_available": pl.Int64,
-                "quantity_on_hand": pl.Int64,
+                "total_availability": pl.Int64,
                 "avg_daily_consumption": pl.Float64,
                 "days_to_stockout": pl.Float64,
                 "days_to_stockout_lower_95ci": pl.Float64,
@@ -92,7 +92,7 @@ def time_to_stockout(
                 "part_number": pl.Utf8,
                 "location": pl.Utf8,
                 "quantity_available": pl.Int64,
-                "quantity_on_hand": pl.Int64,
+                "total_availability": pl.Int64,
                 "avg_daily_consumption": pl.Float64,
                 "days_to_stockout": pl.Float64,
                 "days_to_stockout_lower_95ci": pl.Float64,

@@ -41,7 +41,7 @@ def main():
             "PartNumber",
             "DateTimeUpdated",
             "QuantityAvailable",
-            "QuantityOnHand",
+            "TotalAvailability",
             "LocationDetails",
         ]))
         
@@ -68,7 +68,7 @@ def main():
                     "part_number",
                     "location",
                     "qty_available",
-                    "qty_on_hand",
+                    "qty_total_availability",
                     "datetime_updated",
                 ])
                 print(location_flat.sort("datetime_updated", descending=True))
@@ -80,7 +80,7 @@ def main():
                     print(f"\nMost recent snapshot:")
                     print(f"  DateTime: {row['datetime_updated']}")
                     print(f"  Quantity Available: {row['qty_available']}")
-                    print(f"  Quantity On Hand: {row['qty_on_hand']}")
+                    print(f"  Total Availability: {row['qty_total_availability']}")
             else:
                 print(f"\nNo records found for location {location}")
                 print("\nAvailable locations for this part:")
@@ -152,7 +152,7 @@ def main():
         row = part_stockout.to_dicts()[0]
         print(f"\nDetails:")
         print(f"  Quantity Available: {row['quantity_available']}")
-        print(f"  Quantity On Hand: {row['quantity_on_hand']}")
+        print(f"  Total Availability: {row['total_availability']}")
         print(f"  Avg Daily Consumption: {row['avg_daily_consumption']}")
         print(f"  Days to Stockout: {row['days_to_stockout']}")
         print(f"  Is Out of Stock: {row['is_out_of_stock']}")

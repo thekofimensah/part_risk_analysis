@@ -24,7 +24,7 @@ class TestPartsOutOfStockBasic:
             "DateTimeUpdated": ["2025-01-15T10:00:00"],
             "LocationDetails": [
                 [
-                    {"Location": "LOC1", "QuantityAvailable": 0, "QuantityOnHand": 0}
+                    {"Location": "LOC1", "QuantityAvailable": 0, "TotalAvailability": 0}
                 ]
             ],
         })
@@ -44,7 +44,7 @@ class TestPartsOutOfStockBasic:
             "DateTimeUpdated": ["2025-01-15T10:00:00"],
             "LocationDetails": [
                 [
-                    {"Location": "LOC1", "QuantityAvailable": -10, "QuantityOnHand": -10}
+                    {"Location": "LOC1", "QuantityAvailable": -10, "TotalAvailability": -10}
                 ]
             ],
         })
@@ -61,7 +61,7 @@ class TestPartsOutOfStockBasic:
             "DateTimeUpdated": ["2025-01-15T10:00:00"],
             "LocationDetails": [
                 [
-                    {"Location": "LOC1", "QuantityAvailable": 100, "QuantityOnHand": 100}
+                    {"Location": "LOC1", "QuantityAvailable": 100, "TotalAvailability": 100}
                 ]
             ],
         })
@@ -89,8 +89,8 @@ class TestPartsOutOfStockBasic:
             "PartNumber": ["PART1", "PART1"],
             "DateTimeUpdated": ["2025-01-15T10:00:00", "2025-01-15T10:00:00"],
             "LocationDetails": [
-                [{"Location": "LOC1", "QuantityAvailable": 0, "QuantityOnHand": 0}],
-                [{"Location": "LOC2", "QuantityAvailable": 100, "QuantityOnHand": 100}],
+                [{"Location": "LOC1", "QuantityAvailable": 0, "TotalAvailability": 0}],
+                [{"Location": "LOC2", "QuantityAvailable": 100, "TotalAvailability": 100}],
             ],
         })
         
@@ -106,8 +106,8 @@ class TestPartsOutOfStockBasic:
             "PartNumber": ["PART1", "PART1"],
             "DateTimeUpdated": ["2025-01-10T10:00:00", "2025-01-15T10:00:00"],
             "LocationDetails": [
-                [{"Location": "LOC1", "QuantityAvailable": 50, "QuantityOnHand": 50}],
-                [{"Location": "LOC1", "QuantityAvailable": 0, "QuantityOnHand": 0}],
+                [{"Location": "LOC1", "QuantityAvailable": 50, "TotalAvailability": 50}],
+                [{"Location": "LOC1", "QuantityAvailable": 0, "TotalAvailability": 0}],
             ],
         })
         
@@ -116,8 +116,8 @@ class TestPartsOutOfStockBasic:
         assert len(result) == 1
         assert result["quantity_available"][0] == 0  # Should use latest (out of stock)
 
-    def test_missing_quantity_on_hand(self):
-        """Test handling when QuantityOnHand is missing."""
+    def test_missing_total_availability(self):
+        """Test handling when TotalAvailability is missing."""
         qoh_df = pl.DataFrame({
             "PartNumber": ["PART1"],
             "DateTimeUpdated": ["2025-01-15T10:00:00"],
@@ -126,7 +126,7 @@ class TestPartsOutOfStockBasic:
                     {
                         "Location": "LOC1",
                         "QuantityAvailable": 0,
-                        # QuantityOnHand missing
+                        # TotalAvailability missing
                     }
                 ]
             ],
@@ -136,7 +136,7 @@ class TestPartsOutOfStockBasic:
         
         assert len(result) == 1
         assert result["quantity_available"][0] == 0
-        assert result["quantity_on_hand"][0] == 0  # Should default to 0
+        assert result["total_availability"][0] == 0  # Should default to 0
 
     def test_missing_datetime_updated(self):
         """Test handling when DateTimeUpdated is missing."""
@@ -144,7 +144,7 @@ class TestPartsOutOfStockBasic:
             "PartNumber": ["PART1"],
             # DateTimeUpdated missing
             "LocationDetails": [
-                [{"Location": "LOC1", "QuantityAvailable": 0, "QuantityOnHand": 0}]
+                [{"Location": "LOC1", "QuantityAvailable": 0, "TotalAvailability": 0}]
             ],
         })
         
@@ -160,7 +160,7 @@ class TestPartsOutOfStockBasic:
             "PartNumber": ["PART1"],
             "DateTimeUpdated": ["2025-01-15T10:00:00"],
             "LocationDetails": [
-                [{"Location": "LOC1", "QuantityAvailable": 0, "QuantityOnHand": 0}]
+                [{"Location": "LOC1", "QuantityAvailable": 0, "TotalAvailability": 0}]
             ],
         })
         
@@ -170,14 +170,14 @@ class TestPartsOutOfStockBasic:
             "part_number",
             "location",
             "quantity_available",
-            "quantity_on_hand",
+            "total_availability",
             "datetime_updated",
         ]
         assert list(result.columns) == expected_columns
         assert result["part_number"].dtype == pl.Utf8
         assert result["location"].dtype == pl.Utf8
         assert result["quantity_available"].dtype == pl.Int64
-        assert result["quantity_on_hand"].dtype == pl.Int64
+        assert result["total_availability"].dtype == pl.Int64
         assert result["datetime_updated"].dtype == pl.Utf8
 
 
@@ -207,7 +207,7 @@ class TestPartsOutOfStockIntegration:
             "part_number",
             "location",
             "quantity_available",
-            "quantity_on_hand",
+            "total_availability",
             "datetime_updated",
         ]
         assert list(result.columns) == expected_columns
@@ -220,5 +220,5 @@ class TestPartsOutOfStockIntegration:
         assert result["part_number"].dtype == pl.Utf8
         assert result["location"].dtype == pl.Utf8
         assert result["quantity_available"].dtype == pl.Int64
-        assert result["quantity_on_hand"].dtype == pl.Int64
+        assert result["total_availability"].dtype == pl.Int64
         assert result["datetime_updated"].dtype == pl.Utf8

@@ -8,8 +8,8 @@ Design Rationale:
   is fundamental for inventory planning and reorder decisions.
 - Location-specific calculation is essential because inventory levels and consumption
   rates vary by location, making location-specific predictions critical.
-- Uses QuantityAvailable (not QuantityOnHand) because available quantity accounts for
-  reserved inventory, providing a more accurate prediction.
+- Uses QuantityAvailable for days-to-stockout; TotalAvailability is exposed for reference
+  (combined on-hand + available + make). QuantityAvailable accounts for reserved inventory.
 - Simple division formula (quantity / consumption rate) provides straightforward,
   interpretable predictions.
 
@@ -52,10 +52,9 @@ def calculate_time_to_stockout(
     Design Rationale:
     - Simple Formula: Uses straightforward division: `days_to_stockout = quantity_available / avg_daily_consumption`.
       This provides an easily interpretable prediction that directly answers "when will we run out?"
-    - QuantityAvailable vs QuantityOnHand: Uses QuantityAvailable because it accounts for
-      reserved/allocated inventory. A part may have QuantityOnHand > 0 but QuantityAvailable <= 0
-      if inventory is reserved for existing orders, making QuantityAvailable the more accurate
-      predictor of when stock will actually run out.
+    - QuantityAvailable for stockout: Uses QuantityAvailable (not TotalAvailability) because
+      it accounts for reserved/allocated inventory. TotalAvailability is exposed as
+      total_availability for reference (on-hand + available + make).
     - Location-Specific: Calculates per location because:
       * Inventory levels vary by location
       * Consumption rates vary by location (from consumption dimension)
@@ -80,7 +79,7 @@ def calculate_time_to_stockout(
             - part_number: Part number
             - location: Location code
             - quantity_available: Current quantity available at location
-            - quantity_on_hand: Current quantity on hand at location (optional)
+            - total_availability: Total availability at location (LocationDetails.TotalAvailability)
             - avg_daily_consumption: Average daily consumption rate
             - days_to_stockout: Days until stockout (None if no consumption or already out)
             - days_to_stockout_lower_95ci: Lower bound of 95% prediction interval (worst case)
@@ -100,7 +99,7 @@ def calculate_time_to_stockout(
                 "part_number": pl.Utf8,
                 "location": pl.Utf8,
                 "quantity_available": pl.Int64,
-                "quantity_on_hand": pl.Int64,
+                "total_availability": pl.Int64,
                 "avg_daily_consumption": pl.Float64,
                 "days_to_stockout": pl.Float64,
                 "days_to_stockout_lower_95ci": pl.Float64,
@@ -122,7 +121,7 @@ def calculate_time_to_stockout(
                 "part_number": pl.Utf8,
                 "location": pl.Utf8,
                 "quantity_available": pl.Int64,
-                "quantity_on_hand": pl.Int64,
+                "total_availability": pl.Int64,
                 "avg_daily_consumption": pl.Float64,
                 "days_to_stockout": pl.Float64,
                 "days_to_stockout_lower_95ci": pl.Float64,
@@ -145,7 +144,7 @@ def calculate_time_to_stockout(
                 "part_number": pl.Utf8,
                 "location": pl.Utf8,
                 "quantity_available": pl.Int64,
-                "quantity_on_hand": pl.Int64,
+                "total_availability": pl.Int64,
                 "avg_daily_consumption": pl.Float64,
                 "days_to_stockout": pl.Float64,
                 "days_to_stockout_lower_95ci": pl.Float64,
@@ -168,7 +167,7 @@ def calculate_time_to_stockout(
         
         # Extract fields from LocationDetails struct
         # Handle both struct access patterns
-        # Check struct fields to handle missing QuantityOnHand
+        # Check struct fields to handle missing TotalAvailability
         struct_fields = inventory_flat["LocationDetails"].struct.fields
         
         columns_to_add = [
@@ -180,16 +179,16 @@ def calculate_time_to_stockout(
             .alias("quantity_available"),
         ]
         
-        # Add QuantityOnHand if it exists in struct, otherwise use 0
-        if "QuantityOnHand" in struct_fields:
+        # Add TotalAvailability if it exists in struct, otherwise use 0
+        if "TotalAvailability" in struct_fields:
             columns_to_add.append(
                 pl.col("LocationDetails")
-                .struct.field("QuantityOnHand")
+                .struct.field("TotalAvailability")
                 .cast(pl.Int64, strict=False)
-                .alias("quantity_on_hand")
+                .alias("total_availability")
             )
         else:
-            columns_to_add.append(pl.lit(0).cast(pl.Int64).alias("quantity_on_hand"))
+            columns_to_add.append(pl.lit(0).cast(pl.Int64).alias("total_availability"))
         
         # Add DateTimeUpdated if it exists
         if "DateTimeUpdated" in inventory_flat.columns:
@@ -204,7 +203,7 @@ def calculate_time_to_stockout(
                 "part_number",
                 "location",
                 "quantity_available",
-                "quantity_on_hand",
+                "total_availability",
                 "datetime_updated",
             ]
         )
@@ -232,9 +231,9 @@ def calculate_time_to_stockout(
                 pl.col("LocationDetails.QuantityAvailable")
                 .cast(pl.Int64)
                 .alias("quantity_available"),
-                pl.col("LocationDetails.QuantityOnHand")
+                pl.col("LocationDetails.TotalAvailability")
                 .cast(pl.Int64, strict=False)
-                .alias("quantity_on_hand"),
+                .alias("total_availability"),
             ]
             
             # Add DateTimeUpdated if it exists
@@ -315,10 +314,10 @@ def calculate_time_to_stockout(
         ]
     )
     
-    # Fill null quantity_on_hand with 0 if needed
+    # Fill null total_availability with 0 if needed
     result = result.with_columns(
         [
-            pl.col("quantity_on_hand").fill_null(0).cast(pl.Int64),
+            pl.col("total_availability").fill_null(0).cast(pl.Int64),
         ]
     )
     
@@ -352,7 +351,7 @@ def calculate_time_to_stockout(
             "part_number",
             "location",
             "quantity_available",
-            "quantity_on_hand",
+            "total_availability",
             "avg_daily_consumption",
             "days_to_stockout",
             "days_to_stockout_lower_95ci",

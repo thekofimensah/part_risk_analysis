@@ -39,6 +39,8 @@ This file contains information that should be remembered across sessions.
 - `qoh_history.LocationDetails` is a **nested type** - use nested field paths
 - `sales_backorders.PurchaseOrderDetails` is an **array** - not nested
 - Many fields stored as text may require parsing (e.g., `BackOrderDollarAmount`, `SellPrice`)
+- Per-location inventory: dimensions use LocationDetails.TotalAvailability (output column total_availability); QuantityOnHand is not used
+- When multiple types in sales_history, filter for "All"
 
 ## Workflow Reminders
 

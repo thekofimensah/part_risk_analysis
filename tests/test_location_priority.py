@@ -91,7 +91,7 @@ class TestLocationPriorityBasic:
             "part_number": ["PART1"],
             "location": ["LOC1"],
             "quantity_available": [0],
-            "quantity_on_hand": [0],
+            "total_availability": [0],
             "datetime_updated": ["2025-01-15T10:00:00"],
         })
         

@@ -71,7 +71,7 @@ def main():
             print(
                 f"  {row['part_number']:15s} @ {row['location']:5s}: "
                 f"qty: {row['quantity_available']:8d} "
-                f"(on hand: {row['quantity_on_hand']:8d})"
+                f"(total avail: {row['total_availability']:8d})"
             )
     
     # Show out of stock items by part (grouped)

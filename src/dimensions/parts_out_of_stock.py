@@ -4,9 +4,9 @@ Identifies which parts are currently out of stock (QuantityAvailable <= 0) at an
 
 Design Rationale:
 - This dimension provides a simple, critical alert for immediate stockout situations.
-- Uses QuantityAvailable (not QuantityOnHand) because available quantity accounts for
-  reserved/allocated inventory, providing a more accurate picture of what's actually
-  available for sale.
+- Uses QuantityAvailable for stockout detection; TotalAvailability is exposed for
+  reference (combined on-hand + available + make). QuantityAvailable accounts for
+  reserved/allocated inventory.
 - Location-specific identification ensures alerts are actionable (knowing which location
   needs restocking is essential for operations).
 - Uses most recent snapshot per part-location to ensure current status.
@@ -27,10 +27,9 @@ def calculate_parts_out_of_stock(qoh_history_df: pl.DataFrame) -> pl.DataFrame:
     a critical alert for immediate stockout situations that require urgent attention.
     
     Design Rationale:
-    - QuantityAvailable vs QuantityOnHand: Uses QuantityAvailable because it accounts for
-      reserved/allocated inventory, providing a more accurate picture of what's actually
-      available for sale. A part may have QuantityOnHand > 0 but QuantityAvailable <= 0
-      if inventory is reserved for existing orders.
+    - QuantityAvailable for stockout: Uses QuantityAvailable (not TotalAvailability)
+      because it accounts for reserved/allocated inventory. TotalAvailability is
+      exposed as total_availability for reference.
     - Location-Specific: Identifies stockouts per location because restocking decisions
       are location-specific. A part may be out of stock at one location but available at
       another, requiring different actions.
@@ -42,14 +41,14 @@ def calculate_parts_out_of_stock(qoh_history_df: pl.DataFrame) -> pl.DataFrame:
     Args:
         qoh_history_df: Polars DataFrame from raw_qoh_history asset.
             Expected columns: PartNumber, LocationDetails (struct array).
-            LocationDetails should contain: Location, QuantityAvailable, QuantityOnHand.
+            LocationDetails should contain: Location, QuantityAvailable, TotalAvailability.
             
     Returns:
         Polars DataFrame with columns:
             - part_number: Part number
             - location: Location code
             - quantity_available: Current quantity available at location (<= 0 for out of stock)
-            - quantity_on_hand: Current quantity on hand at location
+            - total_availability: Total availability at location (LocationDetails.TotalAvailability)
             - datetime_updated: Most recent inventory snapshot timestamp
     """
     if qoh_history_df.is_empty():
@@ -59,7 +58,7 @@ def calculate_parts_out_of_stock(qoh_history_df: pl.DataFrame) -> pl.DataFrame:
                 "part_number": pl.Utf8,
                 "location": pl.Utf8,
                 "quantity_available": pl.Int64,
-                "quantity_on_hand": pl.Int64,
+                "total_availability": pl.Int64,
                 "datetime_updated": pl.Utf8,
             }
         )
@@ -72,7 +71,7 @@ def calculate_parts_out_of_stock(qoh_history_df: pl.DataFrame) -> pl.DataFrame:
                 "part_number": pl.Utf8,
                 "location": pl.Utf8,
                 "quantity_available": pl.Int64,
-                "quantity_on_hand": pl.Int64,
+                "total_availability": pl.Int64,
                 "datetime_updated": pl.Utf8,
             }
         )
@@ -94,16 +93,16 @@ def calculate_parts_out_of_stock(qoh_history_df: pl.DataFrame) -> pl.DataFrame:
             .alias("quantity_available"),
         ]
         
-        # Add QuantityOnHand if it exists in struct, otherwise use 0
-        if "QuantityOnHand" in struct_fields:
+        # Add TotalAvailability if it exists in struct, otherwise use 0
+        if "TotalAvailability" in struct_fields:
             columns_to_add.append(
                 pl.col("LocationDetails")
-                .struct.field("QuantityOnHand")
+                .struct.field("TotalAvailability")
                 .cast(pl.Int64, strict=False)
-                .alias("quantity_on_hand")
+                .alias("total_availability")
             )
         else:
-            columns_to_add.append(pl.lit(0).cast(pl.Int64).alias("quantity_on_hand"))
+            columns_to_add.append(pl.lit(0).cast(pl.Int64).alias("total_availability"))
         
         # Add DateTimeUpdated if it exists
         if "DateTimeUpdated" in inventory_flat.columns:
@@ -118,7 +117,7 @@ def calculate_parts_out_of_stock(qoh_history_df: pl.DataFrame) -> pl.DataFrame:
                 "part_number",
                 "location",
                 "quantity_available",
-                "quantity_on_hand",
+                "total_availability",
                 "datetime_updated",
             ]
         )
@@ -143,10 +142,10 @@ def calculate_parts_out_of_stock(qoh_history_df: pl.DataFrame) -> pl.DataFrame:
     # Filter for out of stock items (quantity_available <= 0)
     result = inventory.filter(pl.col("quantity_available") <= 0)
     
-    # Fill null quantity_on_hand with 0 if needed
+    # Fill null total_availability with 0 if needed
     result = result.with_columns(
         [
-            pl.col("quantity_on_hand").fill_null(0).cast(pl.Int64),
+            pl.col("total_availability").fill_null(0).cast(pl.Int64),
             pl.col("datetime_updated").fill_null("").cast(pl.Utf8),
         ]
     )
@@ -157,7 +156,7 @@ def calculate_parts_out_of_stock(qoh_history_df: pl.DataFrame) -> pl.DataFrame:
             "part_number",
             "location",
             "quantity_available",
-            "quantity_on_hand",
+            "total_availability",
             "datetime_updated",
         ]
     )

@@ -153,3 +153,52 @@ class ElasticsearchClient:
         except Exception as e:
             LOGGER.error("Failed to scroll index %s: %s", index_name, e)
             raise
+
+    def get_distinct_part_numbers(
+        self,
+        index_name: str,
+        part_number_field: str = "PartNumber.keyword",
+        terms_size: int = 65535,
+    ) -> List[str]:
+        """Collect distinct part numbers from an index via terms aggregation.
+
+        Part numbers are sorted alphanumerically so a delimiter (e.g. first N)
+        yields a stable, comparable subset across runs.
+
+        Args:
+            index_name: Index to aggregate (e.g. sales_history, qoh_history).
+            part_number_field: ES field used for terms agg. Use .keyword for text.
+            terms_size: Max buckets returned by the terms aggregation.
+
+        Returns:
+            Sorted list of distinct part number strings.
+        """
+        try:
+            body: Dict[str, Any] = {
+                "size": 0,
+                "aggs": {
+                    "part_numbers": {
+                        "terms": {"field": part_number_field, "size": terms_size}
+                    }
+                },
+            }
+            response = self.client.search(index=index_name, body=body)
+            buckets = (
+                response.get("aggregations", {})
+                .get("part_numbers", {})
+                .get("buckets", [])
+            )
+            part_numbers = sorted({str(b["key"]) for b in buckets})
+            LOGGER.info(
+                "Collected %d distinct part numbers from %s",
+                len(part_numbers),
+                index_name,
+            )
+            return part_numbers
+        except Exception as e:
+            LOGGER.error(
+                "Failed to get distinct part numbers from %s: %s",
+                index_name,
+                e,
+            )
+            raise

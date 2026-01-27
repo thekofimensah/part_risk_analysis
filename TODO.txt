@@ -1,3 +1,4 @@
 make github repo
 verify all dimensions with show script
 po coverage adequacy uses backorders and receipts
+migrate to the elastic search

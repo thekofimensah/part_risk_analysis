@@ -26,7 +26,7 @@ class TestLocationSpecificity:
             "Location": ["LOC1", "LOC2", "LOC1", "LOC2"],
             "Date": ["2024-01-31", "2024-01-31", "2024-01-31", "2024-01-31"],
             "Quantity": [100, 200, 300, 400],
-            "Type": ["Domestic", "Domestic", "Domestic", "Domestic"],
+            "Type": ["All", "All", "All", "All"],
         })
         
         result = calculate_consumption_per_part_location(sales_df)
@@ -55,7 +55,7 @@ class TestLocationSpecificity:
             "Location": ["LOC1", "LOC1", "LOC2", "LOC2"],
             "Date": ["2024-01-31", "2024-02-29", "2024-01-31", "2024-02-29"],
             "Quantity": [10, 20, 30, 40],
-            "Type": ["Domestic", "Domestic", "Domestic", "Domestic"],
+            "Type": ["All", "All", "All", "All"],
         })
         
         result = calculate_consumption_velocity(sales_df)
@@ -124,8 +124,8 @@ class TestLocationSpecificity:
             "PartNumber": ["PART1", "PART1"],
             "DateTimeUpdated": ["2025-01-15T10:00:00", "2025-01-15T10:00:00"],
             "LocationDetails": [
-                [{"Location": "LOC1", "QuantityAvailable": 0, "QuantityOnHand": 0}],
-                [{"Location": "LOC2", "QuantityAvailable": 100, "QuantityOnHand": 100}],
+                [{"Location": "LOC1", "QuantityAvailable": 0, "TotalAvailability": 0}],
+                [{"Location": "LOC2", "QuantityAvailable": 100, "TotalAvailability": 100}],
             ],
         })
         

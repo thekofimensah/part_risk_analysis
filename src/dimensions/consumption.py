@@ -12,8 +12,9 @@ Design Rationale:
 - Location-specific calculation ensures consumption rates reflect location-specific
   demand patterns, which is critical for location-specific inventory planning.
 - Filters negative quantities (returns/adjustments) to focus on actual consumption.
-- Aggregates across consumption types (Domestic, International, Kits, etc.) to get
-  total consumption per month, avoiding double-counting.
+- Uses only Type = "All" (total movement for all types in that location). Other types
+  (Domestic, International, Kits, etc.) are breakdowns that would double-count if
+  summed with "All".
 
 Example:
     >>> from src.dimensions.consumption import calculate_consumption_per_part_location
@@ -24,7 +25,7 @@ Example:
     ...     "PartNumber": ["PART1", "PART1"],
     ...     "Location": ["LOC1", "LOC1"],
     ...     "Quantity": [31, 28],
-    ...     "Type": ["Domestic", "Domestic"],
+    ...     "Type": ["All", "All"],
     ... })
     >>> result = calculate_consumption_per_part_location(df)
     >>> # avg_daily_consumption = total_quantity / days_from_first_date_to_today
@@ -103,9 +104,9 @@ def calculate_consumption_per_part_location(
     - Location-Specific: Calculates per location because consumption rates vary
       significantly by location (regional demand, local market conditions, warehouse
       characteristics). This is essential for location-specific inventory planning.
-    - Type Aggregation: Aggregates across consumption types (Domestic, International,
-      Kits, etc.) within each month to get total consumption, avoiding double-counting
-      when multiple types exist for the same month.
+    - Type = "All" only: Uses only rows where Type == "All" (total movement for all
+      types in that location). Other types are breakdowns; including them would
+      double-count against "All".
     - Filtering: Filters out negative quantities (returns/adjustments) and zero
       quantities to focus on actual consumption. Negative quantities represent returns
       or adjustments, not consumption.
@@ -152,10 +153,19 @@ def calculate_consumption_per_part_location(
             }
         )
     
+    # Use only Type = "All" (total per location) to avoid double-counting with
+    # Domestic, International, Kits, etc.
+    if "Type" in sales_history_df.columns:
+        df = sales_history_df.filter(pl.col("Type") == "All")
+    else:
+        df = sales_history_df
+        LOGGER.warning(
+            "sales_history has no 'Type' column; using all rows. "
+            "Prefer Type='All' to avoid double-counting."
+        )
     # Filter out negative quantities (returns/adjustments) and zero quantities
-    # We only want actual consumption
-    df = sales_history_df.filter(pl.col("Quantity") > 0)
-    
+    df = df.filter(pl.col("Quantity") > 0)
+
     if df.is_empty():
         LOGGER.warning("No positive consumption quantities found")
         return pl.DataFrame(
@@ -177,8 +187,7 @@ def calculate_consumption_per_part_location(
             }
         )
     
-    # First, aggregate by PartNumber, Location, and Date to sum quantities across types
-    # This ensures we don't double-count quantities when multiple types exist in same month
+    # Aggregate by PartNumber, Location, and Date (Type already filtered to "All")
     monthly_agg = (
         df.group_by(["PartNumber", "Location", "Date"])
         .agg(

@@ -51,7 +51,7 @@ Calculates days until stockout per part number per location by combining current
 - `consumption_per_part_location`: Average daily consumption rates
 
 **Output:**
-- DataFrame with columns: `part_number`, `location`, `quantity_available`, `quantity_on_hand`, `avg_daily_consumption`, `days_to_stockout`, `is_out_of_stock`, `has_consumption_data`, `datetime_updated`
+- DataFrame with columns: `part_number`, `location`, `quantity_available`, `total_availability`, `avg_daily_consumption`, `days_to_stockout`, `is_out_of_stock`, `has_consumption_data`, `datetime_updated`
 
 **Details:** See `src/dimensions/README.md` for full documentation.
 
@@ -65,7 +65,7 @@ Identifies which parts are currently out of stock (QuantityAvailable <= 0) at an
 - `raw_qoh_history`: Current inventory levels per location
 
 **Output:**
-- DataFrame with columns: `part_number`, `location`, `quantity_available`, `quantity_on_hand`, `datetime_updated`
+- DataFrame with columns: `part_number`, `location`, `quantity_available`, `total_availability`, `datetime_updated`
 
 **Details:** See `src/dimensions/README.md` for full documentation.
 
@@ -216,7 +216,7 @@ To add a new dimension:
 ## Dimension Dependencies
 
 Dimensions build on each other:
-- **Raw data assets** (`raw_qoh_history`, `raw_sales_history`, etc.) download data from Elasticsearch to local Parquet files
+- **Raw data assets** (`raw_part_number_sample`, `raw_qoh_history`, `raw_sales_history`, etc.) download data from Elasticsearch to local Parquet files. Sampling is part-number-based: ~1000 part numbers are chosen from a seed index (alphanumeric sort), then full history for those parts is fetched from each index. See [RAW_DATA_SAMPLING.md](RAW_DATA_SAMPLING.md).
 - **Simple dimensions** (e.g., `consumption_per_part_location`) process raw data
 - **Complex dimensions** (e.g., `time_to_stockout`) combine base data with other dimensions
 - **Operational dimensions** (e.g., `reorder_recommendation`) combine multiple dimensions for decision-making
