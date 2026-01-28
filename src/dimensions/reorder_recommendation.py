@@ -48,9 +48,10 @@ def calculate_reorder_recommendation(
     
     Args:
         time_to_stockout_df: Polars DataFrame from time_to_stockout dimension.
-            Expected columns: part_number, location, days_to_stockout, is_out_of_stock,
-            days_to_stockout_lower_95ci, days_to_stockout_upper_95ci, consumption_data_quality_score,
-            consumption_confidence_level, has_sufficient_consumption_data.
+            Expected columns: part_number, location, total_availability, days_to_stockout, is_out_of_stock,
+            days_to_stockout_lower_95ci, days_to_stockout_upper_95ci, avg_daily_consumption,
+            consumption_last_date, consumption_data_quality_score, consumption_confidence_level,
+            has_sufficient_consumption_data.
         part_receipts_df: Polars DataFrame from raw_part_receipts asset.
             Expected columns: PartNumber, Location, PartLeadTime.
             
@@ -58,12 +59,15 @@ def calculate_reorder_recommendation(
         Polars DataFrame with columns:
             - part_number: Part number
             - location: Location code
+            - total_availability: Latest total available quantity at location (from most recent qoh snapshot)
             - recommend_reorder: Boolean indicating if reorder is recommended
             - days_to_stockout: Days until stockout
             - days_to_stockout_lower_95ci: Lower bound of 95% prediction interval (worst case)
             - days_to_stockout_upper_95ci: Upper bound of 95% prediction interval (best case)
             - part_lead_time: Average lead time for this part-location
             - urgency_score: Urgency score (0-100, higher = more urgent)
+            - consumption_units_per_day: Average daily consumption (units/day) for this part-location
+            - last_available_consumption_date: Last date with consumption/sales data (YYYY-MM-DD)
             - consumption_data_quality_score: Data quality score (0-100) from consumption dimension
             - consumption_confidence_level: Confidence level ("high", "medium", "low", "insufficient")
             - has_sufficient_consumption_data: Boolean indicating if consumption has sufficient data (≥3 months)
@@ -74,12 +78,15 @@ def calculate_reorder_recommendation(
             schema={
                 "part_number": pl.Utf8,
                 "location": pl.Utf8,
+                "total_availability": pl.Int64,
                 "recommend_reorder": pl.Boolean,
                 "days_to_stockout": pl.Float64,
                 "days_to_stockout_lower_95ci": pl.Float64,
                 "days_to_stockout_upper_95ci": pl.Float64,
                 "part_lead_time": pl.Float64,
                 "urgency_score": pl.Float64,
+                "consumption_units_per_day": pl.Float64,
+                "last_available_consumption_date": pl.Utf8,
                 "consumption_data_quality_score": pl.Float64,
                 "consumption_confidence_level": pl.Utf8,
                 "has_sufficient_consumption_data": pl.Boolean,
@@ -222,6 +229,8 @@ def calculate_reorder_recommendation(
     )
     
     # Fill nulls and select final columns
+    # consumption_units_per_day and last_available_consumption_date come from time_to_stockout
+    # (avg_daily_consumption and consumption_last_date)
     result = result.with_columns(
         [
             pl.col("recommend_reorder").fill_null(False),
@@ -229,20 +238,32 @@ def calculate_reorder_recommendation(
             pl.col("urgency_score").fill_null(0.0),
             pl.col("days_to_stockout_lower_95ci").fill_null(pl.col("days_to_stockout")),
             pl.col("days_to_stockout_upper_95ci").fill_null(pl.col("days_to_stockout")),
+            pl.col("avg_daily_consumption").alias("consumption_units_per_day"),
+            pl.col("consumption_last_date").alias("last_available_consumption_date"),
             pl.col("consumption_data_quality_score").fill_null(0.0),
             pl.col("consumption_confidence_level").fill_null("insufficient"),
             pl.col("has_sufficient_consumption_data").fill_null(False),
+        ]
+    )
+    result = result.with_columns(
+        [
+            pl.col("total_availability").fill_null(0).cast(pl.Int64),
+            pl.col("consumption_units_per_day").fill_null(0.0),
+            pl.col("last_available_consumption_date").fill_null(""),
         ]
     ).select(
         [
             "part_number",
             "location",
+            "total_availability",
             "recommend_reorder",
             "days_to_stockout",
             "days_to_stockout_lower_95ci",
             "days_to_stockout_upper_95ci",
             "part_lead_time",
             "urgency_score",
+            "consumption_units_per_day",
+            "last_available_consumption_date",
             "consumption_data_quality_score",
             "consumption_confidence_level",
             "has_sufficient_consumption_data",

@@ -141,6 +141,7 @@ class TestLocationSpecificity:
         time_to_stockout_df = pl.DataFrame({
             "part_number": ["PART1", "PART1"],
             "location": ["LOC1", "LOC2"],
+            "total_availability": [50, 80],
             "days_to_stockout": [10.0, 20.0],
             "days_to_stockout_lower_95ci": [9.0, 18.0],  # Worst case
             "days_to_stockout_upper_95ci": [11.0, 22.0],  # Best case
@@ -150,6 +151,8 @@ class TestLocationSpecificity:
             "consumption_data_quality_score": [75.0, 75.0],
             "consumption_confidence_level": ["high", "high"],
             "has_sufficient_consumption_data": [True, True],
+            "avg_daily_consumption": [1.0, 1.0],
+            "consumption_last_date": ["2025-01-31", "2025-01-31"],
         })
         
         part_receipts_df = pl.DataFrame({
@@ -166,6 +169,8 @@ class TestLocationSpecificity:
         # Verify location is preserved
         loc1 = result.filter(pl.col("location") == "LOC1")
         loc2 = result.filter(pl.col("location") == "LOC2")
+        assert loc1["total_availability"][0] == 50
+        assert loc2["total_availability"][0] == 80
         assert loc1["days_to_stockout"][0] == 10.0
         assert loc2["days_to_stockout"][0] == 20.0
         # LOC1 should recommend reorder (10 < 15), LOC2 should not (20 > 15)

@@ -18,6 +18,7 @@ from src.exploration import load_raw_data
 
 def main():
     """Load sales_history data and show consumption dimension sample."""
+    pl.Config.set_tbl_cols(-1)  # Show all columns, no "..." truncation
     print("Loading sales_history data...")
     try:
         df = load_raw_data("sales_history")

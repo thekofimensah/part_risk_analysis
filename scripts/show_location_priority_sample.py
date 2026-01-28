@@ -10,6 +10,8 @@ from pathlib import Path
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
+import polars as pl
+
 from src.dimensions.location_priority import calculate_location_priority
 from src.dimensions.parts_out_of_stock import calculate_parts_out_of_stock
 from src.exploration import load_raw_data
@@ -17,6 +19,7 @@ from src.exploration import load_raw_data
 
 def main():
     """Load data and show location_priority dimension sample."""
+    pl.Config.set_tbl_cols(-1)  # Show all columns, no "..." truncation
     print("Loading sales_backorders data...")
     try:
         backorders_df = load_raw_data("sales_backorders")

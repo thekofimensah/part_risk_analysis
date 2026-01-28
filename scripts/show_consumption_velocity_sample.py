@@ -10,12 +10,15 @@ from pathlib import Path
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
+import polars as pl
+
 from src.dimensions.consumption_velocity import calculate_consumption_velocity
 from src.exploration import load_raw_data
 
 
 def main():
     """Load data and show consumption_velocity dimension sample."""
+    pl.Config.set_tbl_cols(-1)  # Show all columns, no "..." truncation
     print("Loading sales_history data...")
     try:
         sales_df = load_raw_data("sales_history")

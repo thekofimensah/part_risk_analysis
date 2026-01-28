@@ -90,6 +90,7 @@ def calculate_time_to_stockout(
             - consumption_data_quality_score: Data quality score (0-100) from consumption dimension
             - consumption_confidence_level: Confidence level ("high", "medium", "low", "insufficient")
             - has_sufficient_consumption_data: Boolean indicating if consumption has sufficient data (≥3 months)
+            - consumption_last_date: Last date with consumption/sales data for this part-location (YYYY-MM-DD)
             - datetime_updated: Most recent inventory snapshot timestamp
     """
     if qoh_history_df.is_empty():
@@ -110,6 +111,7 @@ def calculate_time_to_stockout(
                 "consumption_data_quality_score": pl.Float64,
                 "consumption_confidence_level": pl.Utf8,
                 "has_sufficient_consumption_data": pl.Boolean,
+                "consumption_last_date": pl.Utf8,
                 "datetime_updated": pl.Utf8,
             }
         )
@@ -132,6 +134,7 @@ def calculate_time_to_stockout(
                 "consumption_data_quality_score": pl.Float64,
                 "consumption_confidence_level": pl.Utf8,
                 "has_sufficient_consumption_data": pl.Boolean,
+                "consumption_last_date": pl.Utf8,
                 "datetime_updated": pl.Utf8,
             }
         )
@@ -155,6 +158,7 @@ def calculate_time_to_stockout(
                 "consumption_data_quality_score": pl.Float64,
                 "consumption_confidence_level": pl.Utf8,
                 "has_sufficient_consumption_data": pl.Boolean,
+                "consumption_last_date": pl.Utf8,
                 "datetime_updated": pl.Utf8,
             }
         )
@@ -253,7 +257,7 @@ def calculate_time_to_stockout(
                 "Expected LocationDetails as struct array or LocationDetails.Location as column."
             ) from e
     
-    # Join with consumption data (including sophisticated metrics)
+    # Join with consumption data (including sophisticated metrics and last date)
     result = inventory.join(
         consumption_df.select(
             [
@@ -266,6 +270,7 @@ def calculate_time_to_stockout(
                 "data_quality_score",
                 "confidence_level",
                 "has_sufficient_data",
+                "last_date",
             ]
         ),
         on=["part_number", "location"],
@@ -338,12 +343,18 @@ def calculate_time_to_stockout(
         pl.col("has_sufficient_data").fill_null(False),
     ])
     
-    # Rename consumption quality columns to be more specific
+    # Rename consumption quality columns and last date for clarity
     result = result.rename({
         "data_quality_score": "consumption_data_quality_score",
         "confidence_level": "consumption_confidence_level",
         "has_sufficient_data": "has_sufficient_consumption_data",
+        "last_date": "consumption_last_date",
     })
+    
+    # Fill null consumption_last_date (no consumption data)
+    result = result.with_columns(
+        pl.col("consumption_last_date").fill_null("").cast(pl.Utf8)
+    )
     
     # Select final columns in correct order
     result = result.select(
@@ -362,6 +373,7 @@ def calculate_time_to_stockout(
             "consumption_data_quality_score",
             "consumption_confidence_level",
             "has_sufficient_consumption_data",
+            "consumption_last_date",
             "datetime_updated",
         ]
     )

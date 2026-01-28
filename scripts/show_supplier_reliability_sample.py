@@ -22,6 +22,7 @@ from src.exploration import load_raw_data
 
 def main():
     """Load data and show supplier_reliability_per_location dimension sample."""
+    pl.Config.set_tbl_cols(-1)  # Show all columns, no "..." truncation
     print("Loading part_receipts data...")
     try:
         receipts_df = load_raw_data("part_receipts")

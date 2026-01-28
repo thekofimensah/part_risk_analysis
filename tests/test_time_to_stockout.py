@@ -25,6 +25,7 @@ def create_consumption_df(
     data_quality_score: list[float] | None = None,
     confidence_level: list[str] | None = None,
     has_sufficient_data: list[bool] | None = None,
+    last_date: list[str] | None = None,
 ) -> pl.DataFrame:
     """Helper to create consumption DataFrame with all sophisticated columns."""
     n = len(part_numbers)
@@ -38,7 +39,9 @@ def create_consumption_df(
         confidence_level = ["high"] * n
     if has_sufficient_data is None:
         has_sufficient_data = [True] * n
-    
+    if last_date is None:
+        last_date = ["2025-01-31"] * n
+
     return pl.DataFrame({
         "part_number": part_numbers,
         "location": locations,
@@ -49,6 +52,7 @@ def create_consumption_df(
         "data_quality_score": data_quality_score,
         "confidence_level": confidence_level,
         "has_sufficient_data": has_sufficient_data,
+        "last_date": last_date,
     })
 
 
@@ -87,6 +91,8 @@ class TestTimeToStockoutBasic:
         assert result["consumption_data_quality_score"][0] == 75.0
         assert result["consumption_confidence_level"][0] == "high"
         assert result["has_sufficient_consumption_data"][0] is True
+        assert "consumption_last_date" in result.columns
+        assert result["consumption_last_date"][0] == "2025-01-31"
 
     def test_multiple_locations(self):
         """Test calculation for multiple locations."""
@@ -435,6 +441,7 @@ class TestTimeToStockoutDataTypes:
             "consumption_data_quality_score",
             "consumption_confidence_level",
             "has_sufficient_consumption_data",
+            "consumption_last_date",
             "datetime_updated",
         ]
         
@@ -497,6 +504,7 @@ class TestTimeToStockoutIntegration:
             "consumption_data_quality_score",
             "consumption_confidence_level",
             "has_sufficient_consumption_data",
+            "consumption_last_date",
             "datetime_updated",
         ]
         assert list(result.columns) == expected_columns

@@ -24,6 +24,8 @@ def create_time_to_stockout_df(
     data_quality_score: list[float] | None = None,
     confidence_level: list[str] | None = None,
     has_sufficient_data: list[bool] | None = None,
+    avg_daily_consumption: list[float] | None = None,
+    consumption_last_date: list[str] | None = None,
 ) -> pl.DataFrame:
     """Helper to create time_to_stockout DataFrame with sophisticated columns."""
     n = len(part_numbers)
@@ -37,10 +39,18 @@ def create_time_to_stockout_df(
         confidence_level = ["high"] * n
     if has_sufficient_data is None:
         has_sufficient_data = [True] * n
-    
+    if avg_daily_consumption is None:
+        avg_daily_consumption = [1.0] * n
+    if consumption_last_date is None:
+        consumption_last_date = ["2025-01-31"] * n
+
+    # total_availability: default 100 if not provided (for tests that don't care)
+    total_availability = [100] * n
+
     return pl.DataFrame({
         "part_number": part_numbers,
         "location": locations,
+        "total_availability": total_availability,
         "days_to_stockout": days_to_stockout,
         "days_to_stockout_lower_95ci": lower_ci,
         "days_to_stockout_upper_95ci": upper_ci,
@@ -50,6 +60,8 @@ def create_time_to_stockout_df(
         "consumption_data_quality_score": data_quality_score,
         "consumption_confidence_level": confidence_level,
         "has_sufficient_consumption_data": has_sufficient_data,
+        "avg_daily_consumption": avg_daily_consumption,
+        "consumption_last_date": consumption_last_date,
     })
 
 
@@ -204,18 +216,24 @@ class TestReorderRecommendationBasic:
         expected_columns = [
             "part_number",
             "location",
+            "total_availability",
             "recommend_reorder",
             "days_to_stockout",
             "days_to_stockout_lower_95ci",
             "days_to_stockout_upper_95ci",
             "part_lead_time",
             "urgency_score",
+            "consumption_units_per_day",
+            "last_available_consumption_date",
             "consumption_data_quality_score",
             "consumption_confidence_level",
             "has_sufficient_consumption_data",
         ]
         assert list(result.columns) == expected_columns
         assert result["recommend_reorder"].dtype == pl.Boolean
+        assert result["total_availability"][0] == 100
+        assert result["consumption_units_per_day"][0] == 1.0
+        assert result["last_available_consumption_date"][0] == "2025-01-31"
         assert result["urgency_score"].dtype == pl.Float64
         assert result["urgency_score"].min() >= 0
         assert result["urgency_score"].max() <= 100
@@ -254,12 +272,15 @@ class TestReorderRecommendationIntegration:
         expected_columns = [
             "part_number",
             "location",
+            "total_availability",
             "recommend_reorder",
             "days_to_stockout",
             "days_to_stockout_lower_95ci",
             "days_to_stockout_upper_95ci",
             "part_lead_time",
             "urgency_score",
+            "consumption_units_per_day",
+            "last_available_consumption_date",
             "consumption_data_quality_score",
             "consumption_confidence_level",
             "has_sufficient_consumption_data",

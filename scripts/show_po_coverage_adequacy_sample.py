@@ -24,6 +24,7 @@ from src.exploration import load_raw_data
 
 def main():
     """Load data and show po_coverage_adequacy dimension sample."""
+    pl.Config.set_tbl_cols(-1)  # Show all columns, no "..." truncation
     print("Loading qoh_history data...")
     try:
         qoh_df = load_raw_data("qoh_history")
@@ -70,7 +71,6 @@ def main():
     
     # Show consumption data quality summary if available
     if "has_sufficient_data" in consumption_df.columns:
-        import polars as pl
         sufficient_consumption = consumption_df.filter(pl.col("has_sufficient_data") == True).height
         print(f"  - {sufficient_consumption:,} part-locations with sufficient consumption data (≥3 months)")
     

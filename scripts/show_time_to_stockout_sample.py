@@ -19,6 +19,7 @@ from src.exploration import load_raw_data
 
 def main():
     """Load data and show time_to_stockout dimension sample."""
+    pl.Config.set_tbl_cols(-1)  # Show all columns, no "..." truncation
     print("Loading qoh_history data...")
     try:
         qoh_df = load_raw_data("qoh_history")

@@ -18,6 +18,7 @@ from src.exploration import load_raw_data
 
 def main():
     """Load data and show backorder_impact_severity dimension sample."""
+    pl.Config.set_tbl_cols(-1)  # Show all columns, no "..." truncation
     print("Loading sales_backorders data...")
     try:
         backorders_df = load_raw_data("sales_backorders")
