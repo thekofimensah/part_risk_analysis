@@ -1,7 +1,7 @@
 # Sophistication Improvements Implementation Summary
 
-**Date**: 2025-01-14  
-**Status**: Phase 1 Complete - Consumption Dimension Enhanced
+**Date**: 2025-01-14 (updated 2026-02-08 for Section 1)  
+**Status**: Phase 1 Complete; Section 1 (Sparse Data) Implemented
 
 ---
 
@@ -35,11 +35,11 @@ Based on analysis of data sparsity (86.7% zero quantity rows in sales_history, o
 ### 3. Statistical Utilities Module
 - Created `src/dimensions/_statistical_utils.py` with reusable functions:
   - `calculate_confidence_interval()`: CI calculation
-  - `calculate_data_quality_score()`: Quality scoring
-  - `get_confidence_level()`: Confidence categorization
-  - `calculate_exponential_smoothing()`: For future use
-  - `detect_outliers_iqr()`: Outlier detection
-  - `cap_outliers()`: Outlier handling
+  - `calculate_data_quality_score()`: Quality scoring (Section 1: gap-aware recency)
+  - `get_confidence_level()`: Confidence categorization (Section 1: includes "low_precision")
+  - `weighted_mean_confidence_interval()`, `effective_sample_size()`, `exponential_decay_weights()`: Section 1 weighted estimates
+  - `get_confidence_level_adaptive()`: Adaptive minimum (Section 1)
+  - `calculate_exponential_smoothing()`, `detect_outliers_iqr()`, `cap_outliers()`: Outlier handling
 
 ### 4. Comprehensive Testing
 - Created `tests/test_consumption_sophistication.py` with 10 tests:
@@ -58,6 +58,23 @@ Based on analysis of data sparsity (86.7% zero quantity rows in sales_history, o
   - Comprehensive improvement recommendations
   - Implementation priorities
   - Technical notes
+
+---
+
+## ✅ Section 1 (Less Frequent / Sparse Data) – Implemented 2026-02-08
+
+Per `docs/DIMENSION_SOPHISTICATION_PROPOSAL.txt` Section 1:
+
+1. **Weighted estimates**: Consumption uses exponential decay weights (half-life 6 months) by recency; CIs use effective sample size n_eff = (Σw)²/Σw².
+2. **Borrow strength**: Part-locations with &lt;3 months get a blended estimate from part-level and location-level priors; `used_borrow_strength` = True, `confidence_level` = "low_precision".
+3. **Adaptive minimum**: 1–2 months yield "low_precision" and still show an estimate (no longer "insufficient" only).
+4. **Gap-aware recency**: `calculate_data_quality_score()` accepts `days_gap_between_last_two` and applies a penalty (up to 15 points) for large gaps between last two observations.
+
+**New/updated outputs**: `avg_daily_consumption_full_period`, `used_borrow_strength`; `confidence_level` can be "low_precision".
+
+**Diagram**: `docs/diagrams/data_overlay_section1.d2` (and `.svg`) documents Section 1 and the consumption → time_to_stockout flow.
+
+**Tests**: `tests/test_statistical_utils.py` (Section 1 helpers); consumption and sophistication tests updated for new behaviour.
 
 ---
 

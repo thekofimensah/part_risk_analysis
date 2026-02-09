@@ -433,6 +433,7 @@ class TestTimeToStockoutDataTypes:
             "total_availability",
             "avg_daily_consumption",
             "days_to_stockout",
+            "days_to_stockout_pessimistic",
             "days_to_stockout_lower_95ci",
             "days_to_stockout_upper_95ci",
             "is_out_of_stock",
@@ -444,7 +445,6 @@ class TestTimeToStockoutDataTypes:
             "consumption_last_date",
             "datetime_updated",
         ]
-        
         assert list(result.columns) == expected_columns
         assert result["part_number"].dtype == pl.Utf8
         assert result["location"].dtype == pl.Utf8
@@ -452,6 +452,7 @@ class TestTimeToStockoutDataTypes:
         assert result["total_availability"].dtype == pl.Int64
         assert result["avg_daily_consumption"].dtype == pl.Float64
         assert result["days_to_stockout"].dtype == pl.Float64
+        assert result["days_to_stockout_pessimistic"].dtype == pl.Float64
         assert result["is_out_of_stock"].dtype == pl.Boolean
         assert result["has_consumption_data"].dtype == pl.Boolean
         assert result["datetime_updated"].dtype == pl.Utf8
@@ -496,6 +497,7 @@ class TestTimeToStockoutIntegration:
             "total_availability",
             "avg_daily_consumption",
             "days_to_stockout",
+            "days_to_stockout_pessimistic",
             "days_to_stockout_lower_95ci",
             "days_to_stockout_upper_95ci",
             "is_out_of_stock",
@@ -508,7 +510,7 @@ class TestTimeToStockoutIntegration:
             "datetime_updated",
         ]
         assert list(result.columns) == expected_columns
-        
+
         # Verify some basic properties
         assert result["part_number"].dtype == pl.Utf8
         assert result["location"].dtype == pl.Utf8

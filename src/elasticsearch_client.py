@@ -1,7 +1,7 @@
 """Elasticsearch client utilities for querying ELK stack."""
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 from elasticsearch import Elasticsearch
 
@@ -154,6 +154,66 @@ class ElasticsearchClient:
             LOGGER.error("Failed to scroll index %s: %s", index_name, e)
             raise
 
+    def scroll_index_yield_batches(
+        self,
+        index_name: str,
+        query: Dict[str, Any],
+        scroll_size: int = 10000,
+        batch_size: int = 50000,
+        scroll_timeout: str = "5m",
+    ) -> Iterator[List[Dict[str, Any]]]:
+        """Scroll through an index and yield batches of document sources.
+
+        Use for full-index dump without loading the entire index into memory.
+        Yields lists of _source dicts; each yield has at most batch_size docs.
+        """
+        try:
+            body = {**query, "size": scroll_size}
+            response = self.client.search(
+                index=index_name,
+                body=body,
+                scroll=scroll_timeout,
+            )
+            scroll_id = response.get("_scroll_id")
+            hits = response.get("hits", {}).get("hits", [])
+            total = response.get("hits", {}).get("total", {})
+            total_count = total.get("value", 0) if isinstance(total, dict) else total
+            LOGGER.info(
+                "Starting full scroll for index %s (total: %d), batch_size=%d",
+                index_name,
+                total_count,
+                batch_size,
+            )
+            batch: List[Dict[str, Any]] = []
+            while True:
+                for hit in hits:
+                    batch.append(hit["_source"])
+                    if len(batch) >= batch_size:
+                        yield batch
+                        batch = []
+                if not scroll_id or not hits:
+                    break
+                response = self.client.scroll(
+                    scroll_id=scroll_id,
+                    scroll=scroll_timeout,
+                )
+                scroll_id = response.get("_scroll_id")
+                hits = response.get("hits", {}).get("hits", [])
+                if len(batch) > 0 and (not hits or len(batch) >= batch_size):
+                    if batch:
+                        yield batch
+                        batch = []
+            if batch:
+                yield batch
+            if scroll_id:
+                try:
+                    self.client.clear_scroll(scroll_id=scroll_id)
+                except Exception:
+                    pass
+        except Exception as e:
+            LOGGER.error("Failed to scroll index %s: %s", index_name, e)
+            raise
+
     def get_distinct_part_numbers(
         self,
         index_name: str,
@@ -164,6 +224,8 @@ class ElasticsearchClient:
 
         Part numbers are sorted alphanumerically so a delimiter (e.g. first N)
         yields a stable, comparable subset across runs.
+        Capped at terms_size (default 65535). Use get_all_distinct_part_numbers
+        for unbounded collection via composite aggregation.
 
         Args:
             index_name: Index to aggregate (e.g. sales_history, qoh_history).
@@ -198,6 +260,67 @@ class ElasticsearchClient:
         except Exception as e:
             LOGGER.error(
                 "Failed to get distinct part numbers from %s: %s",
+                index_name,
+                e,
+            )
+            raise
+
+    def get_all_distinct_part_numbers(
+        self,
+        index_name: str,
+        part_number_field: str = "PartNumber.keyword",
+        composite_size: int = 10000,
+    ) -> List[str]:
+        """Collect all distinct part numbers via composite aggregation (no size limit).
+
+        Paginates through composite aggregation to return every distinct part number.
+        Use this when the index may have more part numbers than terms agg allows.
+
+        Args:
+            index_name: Index to aggregate (e.g. sales_history, qoh_history).
+            part_number_field: ES field. Use .keyword for text.
+            composite_size: Buckets per composite request (default 10000).
+
+        Returns:
+            Sorted list of all distinct part number strings.
+        """
+        try:
+            part_numbers: List[str] = []
+            after_key: Optional[Dict[str, Any]] = None
+            while True:
+                body: Dict[str, Any] = {
+                    "size": 0,
+                    "aggs": {
+                        "part_numbers": {
+                            "composite": {
+                                "size": composite_size,
+                                "sources": [
+                                    {"part_num": {"terms": {"field": part_number_field}}}
+                                ],
+                            }
+                        }
+                    },
+                }
+                if after_key is not None:
+                    body["aggs"]["part_numbers"]["composite"]["after"] = after_key
+                response = self.client.search(index=index_name, body=body)
+                agg = response.get("aggregations", {}).get("part_numbers", {})
+                buckets = agg.get("buckets", [])
+                after_key = agg.get("after_key")
+                for b in buckets:
+                    part_numbers.append(str(b["key"]["part_num"]))
+                if not buckets or after_key is None:
+                    break
+            result = sorted(part_numbers)
+            LOGGER.info(
+                "Collected %d distinct part numbers from %s (composite pagination)",
+                len(result),
+                index_name,
+            )
+            return result
+        except Exception as e:
+            LOGGER.error(
+                "Failed to get all distinct part numbers from %s: %s",
                 index_name,
                 e,
             )

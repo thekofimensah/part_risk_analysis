@@ -54,6 +54,9 @@ def calculate_consumption_velocity(sales_history_df: pl.DataFrame) -> pl.DataFra
             - last_date: Last date with consumption
             - recent_avg_consumption: Average consumption in last 3 months (if available)
             - previous_avg_consumption: Average consumption in 3 months before that (if available)
+            - trend_slope: Approximate slope (units/month) positive=increasing, negative=decreasing (Section 2)
+            - trend_confidence: "high" (≥6 months), "medium" (4-5), "low" (2-3), "insufficient" (<2) (Section 2)
+            - demand_shift: True when recent mean deviates from historical beyond 2× or 0.5× (Section 2)
     """
     if sales_history_df.is_empty():
         LOGGER.warning("Empty sales_history DataFrame provided")
@@ -68,6 +71,9 @@ def calculate_consumption_velocity(sales_history_df: pl.DataFrame) -> pl.DataFra
                 "last_date": pl.Utf8,
                 "recent_avg_consumption": pl.Float64,
                 "previous_avg_consumption": pl.Float64,
+                "trend_slope": pl.Float64,
+                "trend_confidence": pl.Utf8,
+                "demand_shift": pl.Boolean,
             }
         )
     
@@ -87,6 +93,9 @@ def calculate_consumption_velocity(sales_history_df: pl.DataFrame) -> pl.DataFra
                 "last_date": pl.Utf8,
                 "recent_avg_consumption": pl.Float64,
                 "previous_avg_consumption": pl.Float64,
+                "trend_slope": pl.Float64,
+                "trend_confidence": pl.Utf8,
+                "demand_shift": pl.Boolean,
             }
         )
     
@@ -124,25 +133,39 @@ def calculate_consumption_velocity(sales_history_df: pl.DataFrame) -> pl.DataFra
         num_months = part_loc["num_months"]
         quantities = part_loc_data["monthly_quantity"].to_list()
         
-        # Calculate trend
+        # Calculate trend, trend_slope, trend_confidence, demand_shift (Section 2)
+        trend_slope: float | None = None
+        trend_confidence = "insufficient" if num_months < 2 else "low"
+        demand_shift = False
+
         if num_months < 2:
             trend = "insufficient_data"
             recent_avg = None
             previous_avg = None
         else:
-            # Calculate recent average (last 3 months)
+            # Trend confidence from sample size
+            if num_months >= 6:
+                trend_confidence = "high"
+            elif num_months >= 4:
+                trend_confidence = "medium"
+
+            # Calculate recent average (last 3 months) and previous
             if num_months >= 3:
                 recent_avg = sum(quantities[-3:]) / 3
                 if num_months >= 6:
                     previous_avg = sum(quantities[-6:-3]) / 3
                 elif num_months > 3:
                     previous_avg = sum(quantities[:-3]) / (num_months - 3)
-                else:  # num_months == 3, use first month as previous
-                    previous_avg = quantities[0]
-            else:  # num_months == 2
-                recent_avg = quantities[-1]
-                previous_avg = quantities[0]
-            
+                else:
+                    previous_avg = float(quantities[0])
+            else:
+                recent_avg = float(quantities[-1])
+                previous_avg = float(quantities[0])
+
+            # Slope: (recent - previous) per 3-month period, in units/month
+            n_periods = 3.0
+            trend_slope = (float(recent_avg) - float(previous_avg)) / n_periods
+
             # Determine trend (10% threshold)
             if recent_avg > previous_avg * 1.1:
                 trend = "increasing"
@@ -150,7 +173,13 @@ def calculate_consumption_velocity(sales_history_df: pl.DataFrame) -> pl.DataFra
                 trend = "decreasing"
             else:
                 trend = "stable"
-        
+
+            # Demand shift: recent deviates from historical beyond 2× or 0.5×
+            historical_avg = part_loc["avg_monthly_consumption"]
+            if historical_avg and historical_avg > 0 and recent_avg is not None:
+                ratio = recent_avg / historical_avg
+                demand_shift = ratio >= 2.0 or ratio <= 0.5
+
         result_rows.append({
             "part_number": part_number,
             "location": location,
@@ -161,10 +190,14 @@ def calculate_consumption_velocity(sales_history_df: pl.DataFrame) -> pl.DataFra
             "last_date": part_loc["last_date"],
             "recent_avg_consumption": recent_avg,
             "previous_avg_consumption": previous_avg,
+            "trend_slope": trend_slope,
+            "trend_confidence": trend_confidence,
+            "demand_shift": demand_shift,
         })
     
     result = pl.DataFrame(result_rows)
-    
+    result = result.with_columns(pl.col("trend_slope").fill_null(0.0))
+
     LOGGER.info(
         "Calculated consumption velocity for %d part-location combinations",
         len(result),

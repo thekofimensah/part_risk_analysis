@@ -64,6 +64,7 @@ def calculate_expected_arrival_coverage(
             - consumption_until_arrival_lower_95ci: Lower bound of 95% CI (worst case)
             - consumption_until_arrival_upper_95ci: Upper bound of 95% CI (best case)
             - coverage_ratio: Ratio of arrival quantity to consumption (>=1.0 = will cover)
+            - coverage_marginal: True when ratio in [0.95, 1.05] (Section 3: nonlinear risk near 1.0)
             - consumption_data_quality_score: Data quality score (0-100) from consumption dimension
             - consumption_confidence_level: Confidence level ("high", "medium", "low", "insufficient")
             - has_sufficient_consumption_data: Boolean indicating if consumption has sufficient data (≥3 months)
@@ -81,6 +82,7 @@ def calculate_expected_arrival_coverage(
                 "consumption_until_arrival_lower_95ci": pl.Float64,
                 "consumption_until_arrival_upper_95ci": pl.Float64,
                 "coverage_ratio": pl.Float64,
+                "coverage_marginal": pl.Boolean,
                 "consumption_data_quality_score": pl.Float64,
                 "consumption_confidence_level": pl.Utf8,
                 "has_sufficient_consumption_data": pl.Boolean,
@@ -260,6 +262,13 @@ def calculate_expected_arrival_coverage(
                     | (pl.col("days_to_stockout") > 0)
                 )
             ).alias("will_cover_demand"),
+            # Section 3: marginal when ratio near 1.0 (nonlinear risk)
+            (
+                (pl.col("coverage_ratio") >= 0.95)
+                & (pl.col("coverage_ratio") <= 1.05)
+                & (pl.col("arrival_quantity").fill_null(0) > 0)
+                & (pl.col("consumption_until_arrival").fill_null(0) > 0)
+            ).alias("coverage_marginal"),
         ]
     )
     
@@ -274,6 +283,7 @@ def calculate_expected_arrival_coverage(
         pl.col("consumption_until_arrival_upper_95ci").fill_null(pl.col("consumption_until_arrival")),
         pl.col("coverage_ratio").fill_null(0.0),
         pl.col("will_cover_demand").fill_null(False),
+        pl.col("coverage_marginal").fill_null(False),
     ]
     
     # Add quality columns if they exist, otherwise create them with defaults
@@ -306,6 +316,7 @@ def calculate_expected_arrival_coverage(
             "consumption_until_arrival_lower_95ci",
             "consumption_until_arrival_upper_95ci",
             "coverage_ratio",
+            "coverage_marginal",
             "consumption_data_quality_score",
             "consumption_confidence_level",
             "has_sufficient_consumption_data",

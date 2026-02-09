@@ -180,12 +180,18 @@ class TestConsumptionVelocityBasic:
             "last_date",
             "recent_avg_consumption",
             "previous_avg_consumption",
+            "trend_slope",
+            "trend_confidence",
+            "demand_shift",
         ]
         assert list(result.columns) == expected_columns
         assert result["part_number"].dtype == pl.Utf8
         assert result["location"].dtype == pl.Utf8
         assert result["avg_monthly_consumption"].dtype == pl.Float64
         assert result["consumption_trend"].dtype == pl.Utf8
+        assert result["trend_slope"].dtype == pl.Float64
+        assert result["trend_confidence"].dtype == pl.Utf8
+        assert result["demand_shift"].dtype == pl.Boolean
 
 
 @pytest.mark.integration
@@ -220,9 +226,12 @@ class TestConsumptionVelocityIntegration:
             "last_date",
             "recent_avg_consumption",
             "previous_avg_consumption",
+            "trend_slope",
+            "trend_confidence",
+            "demand_shift",
         ]
         assert list(result.columns) == expected_columns
-        
+
         # Verify all consumption values are positive
         assert result["avg_monthly_consumption"].min() > 0
         

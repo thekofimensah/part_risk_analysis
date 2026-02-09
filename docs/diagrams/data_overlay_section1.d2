@@ -1,0 +1,452 @@
+direction: right
+
+# Data Overlay - Proposed Dimensions (with Section 1 Sparse Data Sophistication)
+# Location-specific, operational dimensions for parts inventory management
+# Builds on existing granular approach
+#
+# Section 1 (Less Frequent / Sparse Data) - IMPLEMENTED:
+# - Weighted estimates: months weighted by recency (exponential decay); effective N in CIs
+# - Borrow strength: part/location priors for <3 months → "best guess" with low_precision flag
+# - Adaptive minimum: low_precision instead of insufficient when showing estimate
+# - Gap-aware recency: quality score penalises long gaps between last two observations
+
+# ============================================================================
+# SOURCE INDICES (Left Side)
+# ============================================================================
+
+qoh_history_index: {
+  label: "qoh_history\n(Elasticsearch Index)\nTracks inventory levels per location\nsince August 2025\n✅ LocationDetails is nested type"
+  style.fill: "#e1f5ff"
+  style.stroke: "#01579b"
+  style.font-size: 16
+  shape: circle
+}
+
+sales_backorders_index: {
+  label: "sales_backorders\n(Elasticsearch Index)\nCurrent backorder snapshots\nat time of invoicing\n⚠️ No historical data"
+  style.fill: "#e1f5ff"
+  style.stroke: "#01579b"
+  style.font-size: 16
+  shape: circle
+}
+
+sales_history_index: {
+  label: "sales_history\n(Elasticsearch Index)\nMonthly consumption by location\n⚠️ Monthly aggregation only"
+  style.fill: "#e1f5ff"
+  style.stroke: "#01579b"
+  style.font-size: 16
+  shape: circle
+}
+
+part_receipts_index: {
+  label: "part_receipts\n(Elasticsearch Index)\nInventory received from suppliers\n⚠️ PartLeadTime recalculated nightly\n(last 3 receipts, up to 3 years)"
+  style.fill: "#e1f5ff"
+  style.stroke: "#01579b"
+  style.font-size: 16
+  shape: circle
+}
+
+# ============================================================================
+# FIELDS FROM qoh_history
+# ============================================================================
+
+qoh_history_fields: {
+  qoh_PartNumber: {
+    label: "PartNumber\n(identifier)"
+    style.fill: "#fff9c4"
+    style.stroke: "#f57f17"
+  }
+
+  qoh_SKU: {
+    label: "SKU"
+    style.fill: "#fff9c4"
+    style.stroke: "#f57f17"
+  }
+
+  qoh_LocationDetails_Location: {
+    label: "LocationDetails.Location\n⚠️ REQUIRED for location analysis"
+    style.fill: "#fff9c4"
+    style.stroke: "#f57f17"
+  }
+
+  qoh_LocationDetails_QuantityAvailable: {
+    label: "LocationDetails.QuantityAvailable\n⚠️ REQUIRED - location-specific\n≤0 = stockout at location"
+    style.fill: "#fff9c4"
+    style.stroke: "#f57f17"
+  }
+
+  qoh_LocationDetails_QuantityOnHand: {
+    label: "LocationDetails.QuantityOnHand\n⚠️ REQUIRED - location-specific"
+    style.fill: "#fff9c4"
+    style.stroke: "#f57f17"
+  }
+
+  qoh_DateTimeUpdated: {
+    label: "DateTimeUpdated\n(snapshot timestamp)"
+    style.fill: "#fff9c4"
+    style.stroke: "#f57f17"
+  }
+}
+
+# ============================================================================
+# FIELDS FROM sales_backorders
+# ============================================================================
+
+sales_backorders_fields: {
+  sb_PartNumber: {
+    label: "PartNumber\n(identifier)"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
+
+  sb_Location: {
+    label: "Location\n(shipping/fulfillment node)"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
+
+  sb_BackOrderDollarAmount: {
+    label: "BackOrderDollarAmount\n⚠️ Stored as text\nRevenue at risk"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
+
+  sb_OrderFillRate: {
+    label: "OrderFillRate\n(0.0-1.0, low = high severity)"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
+
+  sb_CustomerType: {
+    label: "CustomerType\n(Domestic, Export, Canada, Mexico)"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
+
+  sb_QuantityBackOrdered: {
+    label: "QuantityBackOrdered\n(core shortage magnitude)"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
+
+  sb_PurchaseOrderDetails_ExpectedArrivalDates: {
+    label: "PurchaseOrderDetails.ExpectedArrivalDates\n(expected receipt dates)"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
+
+  sb_PurchaseOrderDetails_ExpectedArrivalDates_ExpectedArrivalQty: {
+    label: "PurchaseOrderDetails.ExpectedArrivalDates.ExpectedArrivalQty\n⚠️ Stored as text\nExpected quantity per arrival"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
+
+  sb_PurchaseOrderDetails_Location: {
+    label: "PurchaseOrderDetails.Location\n(location that owns the PO)"
+    style.fill: "#c8e6c9"
+    style.stroke: "#2e7d32"
+  }
+}
+
+# ============================================================================
+# FIELDS FROM sales_history
+# ============================================================================
+
+sales_history_fields: {
+  sh_PartNumber: {
+    label: "PartNumber\n(identifier)"
+    style.fill: "#f8bbd0"
+    style.stroke: "#880e4f"
+  }
+
+  sh_Location: {
+    label: "Location\n(warehouse code)"
+    style.fill: "#f8bbd0"
+    style.stroke: "#880e4f"
+  }
+
+  sh_Quantity: {
+    label: "Quantity\n(monthly consumption)"
+    style.fill: "#f8bbd0"
+    style.stroke: "#880e4f"
+  }
+
+  sh_Date: {
+    label: "Date\n(month-end timestamp)"
+    style.fill: "#f8bbd0"
+    style.stroke: "#880e4f"
+  }
+}
+
+# ============================================================================
+# FIELDS FROM part_receipts
+# ============================================================================
+
+part_receipts_fields: {
+  pr_PartNumber: {
+    label: "PartNumber\n(identifier)"
+    style.fill: "#ffe0b2"
+    style.stroke: "#e65100"
+  }
+
+  pr_Location: {
+    label: "Location\n(receiving location)"
+    style.fill: "#ffe0b2"
+    style.stroke: "#e65100"
+  }
+
+  pr_PartLeadTime: {
+    label: "PartLeadTime\n⚠️ Recalculated nightly\nNumeric (long type)"
+    style.fill: "#ffe0b2"
+    style.stroke: "#e65100"
+  }
+
+  pr_Supplier: {
+    label: "Supplier\n(internal supplier code)"
+    style.fill: "#ffe0b2"
+    style.stroke: "#e65100"
+  }
+
+  pr_QuantityRemaining: {
+    label: "QuantityRemaining\n(outstanding units)"
+    style.fill: "#ffe0b2"
+    style.stroke: "#e65100"
+  }
+
+  pr_DateReceived: {
+    label: "DateReceived\n(actual receipt date)"
+    style.fill: "#ffe0b2"
+    style.stroke: "#e65100"
+  }
+
+  pr_DateReleased: {
+    label: "DateReleased\n(PO start date)"
+    style.fill: "#ffe0b2"
+    style.stroke: "#e65100"
+  }
+}
+
+# ============================================================================
+# CONSUMPTION DIMENSION (Section 1 Sparse Data)
+# ============================================================================
+
+consumption_dimension: {
+  label: "consumption_per_part_location\n✅ EXISTING + Section 1\nWeighted avg daily consumption\nEffective N in CIs\nGap-aware quality score\nBorrow strength (<3 mo)\nlow_precision flag"
+  style.fill: "#c5e1a5"
+  style.stroke: "#558b2f"
+  style.font-size: 14
+  shape: hexagon
+}
+
+# ============================================================================
+# EXISTING DIMENSIONS (Reference)
+# ============================================================================
+
+parts_out_of_stock_dimension: {
+  label: "parts_out_of_stock\n✅ EXISTING\nCalculates out-of-stock items\nper location"
+  style.fill: "#f3e5f5"
+  style.stroke: "#4a148c"
+  style.font-size: 14
+  shape: hexagon
+}
+
+time_to_stockout_dimension: {
+  label: "time_to_stockout\n✅ EXISTING\nCalculates when part will\nrun out of stock per location"
+  style.fill: "#c8e6c9"
+  style.stroke: "#2e7d32"
+  style.font-size: 14
+  shape: hexagon
+}
+
+reorder_recommendation_dimension: {
+  label: "reorder_recommendation\n✅ EXISTING\nRecommends reorder when\nPartLeadTime > time_to_stockout"
+  style.fill: "#ffccbc"
+  style.stroke: "#bf360c"
+  style.font-size: 14
+  shape: hexagon
+}
+
+# ============================================================================
+# PROPOSED NEW DIMENSIONS
+# ============================================================================
+
+po_coverage_adequacy_dimension: {
+  label: "po_coverage_adequacy\n💡 PROPOSED\nPer location: Does existing PO\ncover demand gap until arrival?\nCompares PO qty + arrival dates\nvs consumption until arrival"
+  style.fill: "#e1bee7"
+  style.stroke: "#6a1b9a"
+  style.font-size: 14
+  shape: hexagon
+}
+
+location_priority_dimension: {
+  label: "location_priority\n💡 PROPOSED\nPer location: Priority score based on\nbackorder dollar value, customer type,\nand order fill rate\nHigher priority = more critical location"
+  style.fill: "#b39ddb"
+  style.stroke: "#4527a0"
+  style.font-size: 14
+  shape: hexagon
+}
+
+consumption_velocity_dimension: {
+  label: "consumption_velocity\n💡 PROPOSED\nPer location: Monthly consumption rate\nand trend (increasing/decreasing)\nHigh velocity + increasing = higher risk"
+  style.fill: "#ce93d8"
+  style.stroke: "#7b1fa2"
+  style.font-size: 14
+  shape: hexagon
+}
+
+supplier_reliability_per_location_dimension: {
+  label: "supplier_reliability_per_location\n💡 PROPOSED\nPer location: Supplier performance\nmetrics (lead time variance,\non-time delivery rate)\nUnreliable = higher risk"
+  style.fill: "#ba68c8"
+  style.stroke: "#6a1b9a"
+  style.font-size: 14
+  shape: hexagon
+}
+
+backorder_impact_severity_dimension: {
+  label: "backorder_impact_severity\n💡 PROPOSED\nPer location: Severity of backorders\nbased on dollar value, customer type,\nand fill rate\nHigh severity = urgent action needed"
+  style.fill: "#ab47bc"
+  style.stroke: "#4a148c"
+  style.font-size: 14
+  shape: hexagon
+}
+
+expected_arrival_coverage_dimension: {
+  label: "expected_arrival_coverage\n💡 PROPOSED\nPer location: Will expected PO arrivals\ncover demand between now and arrival?\nDays until arrival vs consumption rate"
+  style.fill: "#9c27b0"
+  style.stroke: "#38006b"
+  style.font-size: 14
+  shape: hexagon
+}
+
+# ============================================================================
+# CONNECTIONS: Index to Fields
+# ============================================================================
+
+qoh_history_index -> qoh_history_fields.qoh_PartNumber
+qoh_history_index -> qoh_history_fields.qoh_SKU
+qoh_history_index -> qoh_history_fields.qoh_LocationDetails_Location: "parsed"
+qoh_history_index -> qoh_history_fields.qoh_LocationDetails_QuantityAvailable: "parsed"
+qoh_history_index -> qoh_history_fields.qoh_LocationDetails_QuantityOnHand: "parsed"
+qoh_history_index -> qoh_history_fields.qoh_DateTimeUpdated
+
+sales_backorders_index -> sales_backorders_fields.sb_PartNumber
+sales_backorders_index -> sales_backorders_fields.sb_Location
+sales_backorders_index -> sales_backorders_fields.sb_BackOrderDollarAmount
+sales_backorders_index -> sales_backorders_fields.sb_OrderFillRate
+sales_backorders_index -> sales_backorders_fields.sb_CustomerType
+sales_backorders_index -> sales_backorders_fields.sb_QuantityBackOrdered
+sales_backorders_index -> sales_backorders_fields.sb_PurchaseOrderDetails_ExpectedArrivalDates
+sales_backorders_index -> sales_backorders_fields.sb_PurchaseOrderDetails_ExpectedArrivalDates_ExpectedArrivalQty
+sales_backorders_index -> sales_backorders_fields.sb_PurchaseOrderDetails_Location
+
+sales_history_index -> sales_history_fields.sh_PartNumber
+sales_history_index -> sales_history_fields.sh_Location
+sales_history_index -> sales_history_fields.sh_Quantity
+sales_history_index -> sales_history_fields.sh_Date
+
+part_receipts_index -> part_receipts_fields.pr_PartNumber
+part_receipts_index -> part_receipts_fields.pr_Location
+part_receipts_index -> part_receipts_fields.pr_PartLeadTime
+part_receipts_index -> part_receipts_fields.pr_Supplier
+part_receipts_index -> part_receipts_fields.pr_QuantityRemaining
+part_receipts_index -> part_receipts_fields.pr_DateReceived
+part_receipts_index -> part_receipts_fields.pr_DateReleased
+
+# ============================================================================
+# CONNECTIONS: Fields to Existing Dimensions
+# ============================================================================
+
+# parts_out_of_stock (EXISTING) - Calculates out-of-stock items per location
+qoh_history_fields.qoh_PartNumber -> parts_out_of_stock_dimension: "aggregates to"
+qoh_history_fields.qoh_SKU -> parts_out_of_stock_dimension: "aggregates to"
+qoh_history_fields.qoh_LocationDetails_Location -> parts_out_of_stock_dimension: "aggregates to"
+qoh_history_fields.qoh_LocationDetails_QuantityAvailable -> parts_out_of_stock_dimension: "calculates\n(≤0 = stockout)"
+qoh_history_fields.qoh_LocationDetails_QuantityOnHand -> parts_out_of_stock_dimension: "aggregates to"
+qoh_history_fields.qoh_DateTimeUpdated -> parts_out_of_stock_dimension: "aggregates to"
+
+# consumption (Section 1) - Weighted estimates, effective N, gap-aware, borrow strength
+sales_history_fields.sh_PartNumber -> consumption_dimension: "for"
+sales_history_fields.sh_Location -> consumption_dimension: "for\n(per location)"
+sales_history_fields.sh_Quantity -> consumption_dimension: "for\n(monthly consumption)"
+sales_history_fields.sh_Date -> consumption_dimension: "for\n(recency weights, gap)"
+
+# time_to_stockout (EXISTING) - Uses consumption dimension (Section 1 CIs → prediction intervals)
+qoh_history_fields.qoh_PartNumber -> time_to_stockout_dimension: "for"
+qoh_history_fields.qoh_LocationDetails_Location -> time_to_stockout_dimension: "for\n(per location)"
+qoh_history_fields.qoh_LocationDetails_QuantityAvailable -> time_to_stockout_dimension: "for\n(current inventory)"
+qoh_history_fields.qoh_LocationDetails_QuantityOnHand -> time_to_stockout_dimension: "for\n(current inventory)"
+qoh_history_fields.qoh_DateTimeUpdated -> time_to_stockout_dimension: "for\n(snapshot timestamp)"
+consumption_dimension -> time_to_stockout_dimension: "feeds\n(weighted avg, CIs → days_to_stockout\nintervals)"
+
+# reorder_recommendation (EXISTING) - Recommends reorder when lead time exceeds time to stockout
+time_to_stockout_dimension -> reorder_recommendation_dimension: "depends on\n(compares to lead time)"
+part_receipts_fields.pr_PartLeadTime -> reorder_recommendation_dimension: "for\n(lead time > time_to_stockout\n= recommend reorder)"
+part_receipts_fields.pr_PartNumber -> reorder_recommendation_dimension: "for"
+part_receipts_fields.pr_Location -> reorder_recommendation_dimension: "for\n(per location)"
+
+# ============================================================================
+# CONNECTIONS: Fields to Proposed Dimensions
+# ============================================================================
+
+# po_coverage_adequacy - Checks if existing POs cover the gap
+time_to_stockout_dimension -> po_coverage_adequacy_dimension: "depends on\n(demand until stockout)"
+part_receipts_fields.pr_QuantityRemaining -> po_coverage_adequacy_dimension: "for\n(outstanding PO qty)"
+sales_backorders_fields.sb_PurchaseOrderDetails_ExpectedArrivalDates -> po_coverage_adequacy_dimension: "for\n(arrival dates)"
+sales_backorders_fields.sb_PurchaseOrderDetails_ExpectedArrivalDates_ExpectedArrivalQty -> po_coverage_adequacy_dimension: "for\n(arrival quantities)"
+sales_backorders_fields.sb_PurchaseOrderDetails_Location -> po_coverage_adequacy_dimension: "for\n(PO location)"
+part_receipts_fields.pr_Location -> po_coverage_adequacy_dimension: "for\n(PO location)"
+qoh_history_fields.qoh_LocationDetails_Location -> po_coverage_adequacy_dimension: "for\n(per location)"
+
+# location_priority - Priority scoring per location
+sales_backorders_fields.sb_Location -> location_priority_dimension: "for\n(per location)"
+sales_backorders_fields.sb_BackOrderDollarAmount -> location_priority_dimension: "for\n(dollar value)"
+sales_backorders_fields.sb_CustomerType -> location_priority_dimension: "for\n(customer priority)"
+sales_backorders_fields.sb_OrderFillRate -> location_priority_dimension: "for\n(fill rate impact)"
+sales_backorders_fields.sb_QuantityBackOrdered -> location_priority_dimension: "for\n(backorder magnitude)"
+
+# consumption_velocity - Consumption rate and trend per location
+sales_history_fields.sh_Location -> consumption_velocity_dimension: "for\n(per location)"
+sales_history_fields.sh_Quantity -> consumption_velocity_dimension: "for\n(monthly consumption)"
+sales_history_fields.sh_Date -> consumption_velocity_dimension: "for\n(trend analysis)"
+sales_history_fields.sh_PartNumber -> consumption_velocity_dimension: "for"
+
+# supplier_reliability_per_location - Supplier performance per location
+part_receipts_fields.pr_Location -> supplier_reliability_per_location_dimension: "for\n(per location)"
+part_receipts_fields.pr_Supplier -> supplier_reliability_per_location_dimension: "for\n(supplier performance)"
+part_receipts_fields.pr_PartLeadTime -> supplier_reliability_per_location_dimension: "for\n(lead time variance)"
+part_receipts_fields.pr_DateReceived -> supplier_reliability_per_location_dimension: "for\n(on-time delivery)"
+part_receipts_fields.pr_DateReleased -> supplier_reliability_per_location_dimension: "for\n(lead time calculation)"
+part_receipts_fields.pr_PartNumber -> supplier_reliability_per_location_dimension: "for"
+
+# backorder_impact_severity - Severity of backorders per location
+sales_backorders_fields.sb_Location -> backorder_impact_severity_dimension: "for\n(per location)"
+sales_backorders_fields.sb_BackOrderDollarAmount -> backorder_impact_severity_dimension: "for\n(dollar impact)"
+sales_backorders_fields.sb_CustomerType -> backorder_impact_severity_dimension: "for\n(customer impact)"
+sales_backorders_fields.sb_OrderFillRate -> backorder_impact_severity_dimension: "for\n(severity indicator)"
+sales_backorders_fields.sb_QuantityBackOrdered -> backorder_impact_severity_dimension: "for\n(magnitude)"
+sales_backorders_fields.sb_PartNumber -> backorder_impact_severity_dimension: "for"
+
+# expected_arrival_coverage - Will expected arrivals cover demand?
+time_to_stockout_dimension -> expected_arrival_coverage_dimension: "depends on\n(consumption rate)"
+sales_backorders_fields.sb_PurchaseOrderDetails_ExpectedArrivalDates -> expected_arrival_coverage_dimension: "for\n(days until arrival)"
+sales_backorders_fields.sb_PurchaseOrderDetails_ExpectedArrivalDates_ExpectedArrivalQty -> expected_arrival_coverage_dimension: "for\n(arrival quantity)"
+sales_backorders_fields.sb_PurchaseOrderDetails_Location -> expected_arrival_coverage_dimension: "for\n(arrival location)"
+qoh_history_fields.qoh_LocationDetails_Location -> expected_arrival_coverage_dimension: "for\n(per location)"
+sales_history_fields.sh_Quantity -> expected_arrival_coverage_dimension: "for\n(consumption rate)"
+
+# ============================================================================
+# DIMENSION RELATIONSHIPS
+# ============================================================================
+
+# Existing dimensions feed into proposed ones
+parts_out_of_stock_dimension -> location_priority_dimension: "informs\n(stockout status)"
+parts_out_of_stock_dimension -> backorder_impact_severity_dimension: "informs\n(stockout context)"
+
+time_to_stockout_dimension -> po_coverage_adequacy_dimension: "feeds into"
+time_to_stockout_dimension -> expected_arrival_coverage_dimension: "feeds into"
+
+consumption_velocity_dimension -> time_to_stockout_dimension: "enhances\n(consumption rate)"
+consumption_velocity_dimension -> expected_arrival_coverage_dimension: "feeds into"
+
+supplier_reliability_per_location_dimension -> reorder_recommendation_dimension: "informs\n(supplier risk)"
+

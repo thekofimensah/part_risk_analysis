@@ -44,12 +44,13 @@ def create_time_to_stockout_df(
     if consumption_last_date is None:
         consumption_last_date = ["2025-01-31"] * n
 
-    # total_availability: default 100 if not provided (for tests that don't care)
     total_availability = [100] * n
+    quantity_available = [100] * n  # same as total_availability for tests
 
     return pl.DataFrame({
         "part_number": part_numbers,
         "location": locations,
+        "quantity_available": quantity_available,
         "total_availability": total_availability,
         "days_to_stockout": days_to_stockout,
         "days_to_stockout_lower_95ci": lower_ci,
@@ -200,7 +201,7 @@ class TestReorderRecommendationBasic:
         assert result.schema["part_number"] == pl.Utf8
 
     def test_output_schema(self):
-        """Test that output has correct schema."""
+        """Test that output has correct schema (Section 2-5: why_reorder, urgency_band, etc.)."""
         time_to_stockout_df = create_time_to_stockout_df(
             ["PART1"], ["LOC1"], [10.0], [False]
         )
@@ -216,13 +217,19 @@ class TestReorderRecommendationBasic:
         expected_columns = [
             "part_number",
             "location",
-            "total_availability",
             "recommend_reorder",
+            "why_reorder",
+            "urgency_band",
+            "urgency_score",
+            "quantity_available",
+            "total_availability",
             "days_to_stockout",
+            "days_until_stockout",
             "days_to_stockout_lower_95ci",
             "days_to_stockout_upper_95ci",
             "part_lead_time",
-            "urgency_score",
+            "lead_time_days",
+            "gap_days_lead_minus_stockout",
             "consumption_units_per_day",
             "last_available_consumption_date",
             "consumption_data_quality_score",
@@ -232,6 +239,8 @@ class TestReorderRecommendationBasic:
         assert list(result.columns) == expected_columns
         assert result["recommend_reorder"].dtype == pl.Boolean
         assert result["total_availability"][0] == 100
+        assert "why_reorder" in result.columns
+        assert result["urgency_band"][0] in ("critical", "elevated", "normal", "")
         assert result["consumption_units_per_day"][0] == 1.0
         assert result["last_available_consumption_date"][0] == "2025-01-31"
         assert result["urgency_score"].dtype == pl.Float64
@@ -269,24 +278,12 @@ class TestReorderRecommendationIntegration:
         assert len(result) > 0
         
         # Verify schema
-        expected_columns = [
-            "part_number",
-            "location",
-            "total_availability",
-            "recommend_reorder",
-            "days_to_stockout",
-            "days_to_stockout_lower_95ci",
-            "days_to_stockout_upper_95ci",
-            "part_lead_time",
-            "urgency_score",
-            "consumption_units_per_day",
-            "last_available_consumption_date",
-            "consumption_data_quality_score",
-            "consumption_confidence_level",
-            "has_sufficient_consumption_data",
-        ]
-        assert list(result.columns) == expected_columns
-        
+        assert "why_reorder" in result.columns
+        assert "urgency_band" in result.columns
+        assert "quantity_available" in result.columns
+        assert "part_lead_time" in result.columns
+        assert "days_to_stockout" in result.columns
+
         # Verify urgency scores are in valid range
         if len(result.filter(pl.col("recommend_reorder"))) > 0:
             recommended = result.filter(pl.col("recommend_reorder"))

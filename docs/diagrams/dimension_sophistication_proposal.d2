@@ -1,0 +1,146 @@
+// Dimension Sophistication Proposal: handling sparse data, demand change over time, and nonlinearity.
+// Renders: improvement axes (left) -> enhancement concepts (center) -> dimensions (right).
+
+direction: right
+
+# ============================================================================
+# IMPROVEMENT AXES (Drivers)
+# ============================================================================
+
+sparse_data: {
+  label: "Less frequent\n/ sparse data"
+  style.fill: "#e3f2fd"
+  style.stroke: "#1565c0"
+  shape: parallelogram
+}
+
+demand_over_time: {
+  label: "Demand changes\nover time"
+  style.fill: "#f3e5f5"
+  style.stroke: "#6a1b9a"
+  shape: parallelogram
+}
+
+nonlinearity: {
+  label: "Nonlinearity\nin demand & risk"
+  style.fill: "#fff3e0"
+  style.stroke: "#e65100"
+  shape: parallelogram
+}
+
+# ============================================================================
+# ENHANCEMENT CONCEPTS (What we add)
+# ============================================================================
+
+weighted_estimates: {
+  label: "Weighted estimates\n(recency decay)\nEffective N in CIs"
+  style.fill: "#bbdefb"
+  style.stroke: "#0d47a1"
+}
+
+borrow_strength: {
+  label: "Borrow strength\n(priors when <3 mo)\nGap-aware recency"
+  style.fill: "#bbdefb"
+  style.stroke: "#0d47a1"
+}
+
+trend_detection: {
+  label: "Trend detection\n(slope, direction)\nRecent vs full-period avg"
+  style.fill: "#e1bee7"
+  style.stroke: "#4a148c"
+}
+
+seasonality_regime: {
+  label: "Seasonality &\nregime flags\n(demand_shift)"
+  style.fill: "#e1bee7"
+  style.stroke: "#4a148c"
+}
+
+risk_bands: {
+  label: "Risk bands &\nthresholds\n(critical / elevated / marginal)"
+  style.fill: "#ffe0b2"
+  style.stroke: "#bf360c"
+}
+
+nonlinear_coverage: {
+  label: "Nonlinear coverage\n(consumption until D\nwith trend; marginal flag)"
+  style.fill: "#ffe0b2"
+  style.stroke: "#bf360c"
+}
+
+# ============================================================================
+# DIMENSIONS (Consumers of enhancements)
+# ============================================================================
+
+consumption_dim: {
+  label: "consumption\n(per part-location)"
+  style.fill: "#c8e6c9"
+  style.stroke: "#2e7d32"
+  shape: hexagon
+}
+
+time_to_stockout_dim: {
+  label: "time_to_stockout\n(per part-location)"
+  style.fill: "#c8e6c9"
+  style.stroke: "#2e7d32"
+  shape: hexagon
+}
+
+reorder_dim: {
+  label: "reorder_recommendation"
+  style.fill: "#ffccbc"
+  style.stroke: "#bf360c"
+  shape: hexagon
+}
+
+po_coverage_dim: {
+  label: "po_coverage_adequacy"
+  style.fill: "#e1bee7"
+  style.stroke: "#6a1b9a"
+  shape: hexagon
+}
+
+expected_arrival_dim: {
+  label: "expected_arrival_coverage"
+  style.fill: "#e1bee7"
+  style.stroke: "#6a1b9a"
+  shape: hexagon
+}
+
+# ============================================================================
+# AXES -> ENHANCEMENTS
+# ============================================================================
+
+sparse_data -> weighted_estimates: "phase A"
+sparse_data -> borrow_strength: "phase A"
+
+demand_over_time -> trend_detection: "phase B"
+demand_over_time -> seasonality_regime: "phase B"
+
+nonlinearity -> risk_bands: "phase C"
+nonlinearity -> nonlinear_coverage: "phase C"
+
+# ============================================================================
+# ENHANCEMENTS -> DIMENSIONS
+# ============================================================================
+
+weighted_estimates -> consumption_dim: "weighted avg\nCIs"
+borrow_strength -> consumption_dim: "priors\nquality"
+
+trend_detection -> consumption_dim: "recent_avg\ntrend_slope"
+trend_detection -> time_to_stockout_dim: "use recent\nwhen trend"
+seasonality_regime -> consumption_dim: "seasonal\nregime flag"
+
+risk_bands -> reorder_dim: "critical\n/elevated"
+risk_bands -> po_coverage_dim: "marginal\ncoverage"
+nonlinear_coverage -> time_to_stockout_dim: "pessimistic\ndays"
+nonlinear_coverage -> expected_arrival_dim: "consumption\nuntil D(trend)"
+
+# ============================================================================
+# DOWNSTREAM FLOW (dimension dependencies)
+# ============================================================================
+
+consumption_dim -> time_to_stockout_dim: "rate\n+ CIs"
+time_to_stockout_dim -> reorder_dim: "days_to_stockout"
+time_to_stockout_dim -> po_coverage_dim: "demand gap"
+time_to_stockout_dim -> expected_arrival_dim: "demand gap"

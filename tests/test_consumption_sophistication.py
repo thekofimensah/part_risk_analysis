@@ -129,9 +129,9 @@ class TestDataQualityScores:
         result = calculate_consumption_per_part_location(df)
         
         row = result.row(0, named=True)
-        assert row["confidence_level"] == "insufficient"
+        # Section 1: 1-2 months yield low_precision (estimate still shown, optionally with borrow strength)
+        assert row["confidence_level"] == "low_precision"
         assert row["has_sufficient_data"] is False
-        # Insufficient data should have lower quality score
         assert row["data_quality_score"] < 50
 
 
@@ -165,8 +165,8 @@ class TestConsumptionBackwardCompatibility:
         for col in original_columns:
             assert col in result.columns, f"Missing original column: {col}"
 
-    def test_avg_daily_consumption_unchanged(self):
-        """Test that avg_daily_consumption calculation is unchanged."""
+    def test_avg_daily_consumption_and_full_period(self):
+        """Test that full-period average is preserved; avg_daily_consumption may be weighted (Section 1)."""
         df = pl.DataFrame({
             "Date": ["2023-01-31", "2023-02-28"],
             "PartNumber": ["PART1"] * 2,
@@ -178,9 +178,9 @@ class TestConsumptionBackwardCompatibility:
         result = calculate_consumption_per_part_location(df)
         
         row = result.row(0, named=True)
-        # avg_daily_consumption should still be total_quantity / total_days
-        expected = row["total_quantity"] / row["total_days"]
-        assert abs(row["avg_daily_consumption"] - expected) < 0.001
+        expected_full_period = row["total_quantity"] / row["total_days"]
+        assert abs(row["avg_daily_consumption_full_period"] - expected_full_period) < 0.001
+        assert row["avg_daily_consumption"] > 0
 
 
 class TestConsumptionEdgeCases:
@@ -206,6 +206,8 @@ class TestConsumptionEdgeCases:
             "total_quantity",
             "total_days",
             "avg_daily_consumption",
+            "recent_avg_daily_consumption",
+            "avg_daily_consumption_full_period",
             "avg_daily_consumption_lower_95ci",
             "avg_daily_consumption_upper_95ci",
             "consumption_std_error",
@@ -215,6 +217,7 @@ class TestConsumptionEdgeCases:
             "data_quality_score",
             "confidence_level",
             "has_sufficient_data",
+            "used_borrow_strength",
         ]
         assert set(result.columns) == set(expected_columns)
 
@@ -231,10 +234,8 @@ class TestConsumptionEdgeCases:
         result = calculate_consumption_per_part_location(df)
         
         row = result.row(0, named=True)
-        # Should have insufficient data
         assert row["has_sufficient_data"] is False
-        assert row["confidence_level"] == "insufficient"
-        # CI should default to mean
+        assert row["confidence_level"] == "low_precision"  # Section 1
         assert row["avg_daily_consumption_lower_95ci"] == row["avg_daily_consumption"]
 
     def test_multiple_part_locations(self):
@@ -250,8 +251,8 @@ class TestConsumptionEdgeCases:
         result = calculate_consumption_per_part_location(df)
         
         assert len(result) == 2
-        # Both should have sufficient data (2 months each)
         for row in result.iter_rows(named=True):
             assert row["has_sufficient_data"] is False  # 2 < 3 months
+            assert row["confidence_level"] == "low_precision"
             assert "data_quality_score" in row
             assert "confidence_level" in row

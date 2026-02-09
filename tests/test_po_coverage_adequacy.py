@@ -239,6 +239,7 @@ class TestPOCoverageAdequacyBasic:
             "part_number",
             "location",
             "coverage_adequate",
+            "coverage_marginal",
             "outstanding_po_quantity",
             "days_until_arrival",
             "consumption_until_arrival",
@@ -251,6 +252,7 @@ class TestPOCoverageAdequacyBasic:
         ]
         assert list(result.columns) == expected_columns
         assert result["coverage_adequate"].dtype == pl.Boolean
+        assert result["coverage_marginal"].dtype == pl.Boolean
 
 
 @pytest.mark.integration
@@ -290,6 +292,7 @@ class TestPOCoverageAdequacyIntegration:
             "part_number",
             "location",
             "coverage_adequate",
+            "coverage_marginal",
             "outstanding_po_quantity",
             "days_until_arrival",
             "consumption_until_arrival",
@@ -301,6 +304,6 @@ class TestPOCoverageAdequacyIntegration:
             "has_sufficient_consumption_data",
         ]
         assert list(result.columns) == expected_columns
-        
+
         # Verify coverage ratios are non-negative
         assert result["coverage_ratio"].min() >= 0

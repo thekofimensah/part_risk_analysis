@@ -40,8 +40,10 @@ The dimension produces a DataFrame with the following columns:
 - `first_date` (str): First date (month-end) with consumption
 - `last_date` (str): Last date (month-end) with consumption
 - `data_quality_score` (float64): Data quality score (0-100, higher = more reliable)
-- `confidence_level` (str): Confidence level ("high" ≥12 months, "medium" 6-11, "low" 3-5, "insufficient" <3)
+- `confidence_level` (str): Confidence level ("high" ≥12 months, "medium" 6-11, "low" 3-5, "low_precision" 1-2 months, "insufficient" 0)
 - `has_sufficient_data` (bool): Boolean indicating if sufficient data exists (≥3 months)
+- `avg_daily_consumption_full_period` (float64): Full-period average (total_quantity/total_days) for reference
+- `used_borrow_strength` (bool): True when estimate used part/location priors for &lt;3 months (Section 1)
 
 ## Calculation Method
 
@@ -109,22 +111,20 @@ AAV392076   | M2       | 3960           | 1445       | 2.740484             | 45
 
 The consumption dimension includes sophisticated statistical enhancements to handle sparse, noisy data:
 
+### Section 1 (Sparse Data) Enhancements
+- **Weighted estimates**: Months weighted by recency (exponential decay); CIs use effective sample size
+- **Borrow strength**: Part/location priors for <3 months → "best guess" with `used_borrow_strength` and `low_precision`
+- **Gap-aware recency**: Quality score penalises long gaps between last two observations
+- **Full-period reference**: `avg_daily_consumption_full_period` preserves total_quantity/total_days for comparison
+
 ### Confidence Intervals
-- **95% Confidence Intervals**: Calculated from monthly consumption variations to show uncertainty in the consumption estimate
-- **Standard Error**: Provides measure of estimate precision
-- **Interpretation**: Wider intervals indicate higher uncertainty (common with sparse data)
+- **95% CIs**: From weighted variance and effective N (Section 1)
+- **Standard Error**: Measure of estimate precision
 
 ### Data Quality Scoring
-- **Data Quality Score (0-100)**: Combines three components:
-  - **Data Density** (0-50 points): Percentage of time period with actual data
-  - **Sample Size** (0-30 points): Number of months with data (capped at 12 months)
-  - **Recency** (0-20 points): How recent the last data point is
-- **Confidence Levels**: Categorizes reliability:
-  - **High**: ≥12 months of data
-  - **Medium**: 6-11 months
-  - **Low**: 3-5 months
-  - **Insufficient**: <3 months
-- **Sufficient Data Flag**: Boolean indicating if ≥3 months of data exist
+- **Data Quality Score (0-100)**: Data density + sample size + recency − gap penalty
+- **Confidence Levels**: high (≥12), medium (6-11), low (3-5), low_precision (1-2), insufficient (0)
+- **Sufficient Data Flag**: ≥3 months of data
 
 ### Usage Recommendations
 - **Filter by `has_sufficient_data`**: Use `has_sufficient_data == True` to filter reliable calculations

@@ -78,13 +78,17 @@ def calculate_reorder_recommendation(
             schema={
                 "part_number": pl.Utf8,
                 "location": pl.Utf8,
-                "total_availability": pl.Int64,
                 "recommend_reorder": pl.Boolean,
-                "days_to_stockout": pl.Float64,
+                "why_reorder": pl.Utf8,
+                "urgency_band": pl.Utf8,
+                "urgency_score": pl.Float64,
+                "quantity_available": pl.Int64,
+                "total_availability": pl.Int64,
+                "days_until_stockout": pl.Float64,
                 "days_to_stockout_lower_95ci": pl.Float64,
                 "days_to_stockout_upper_95ci": pl.Float64,
-                "part_lead_time": pl.Float64,
-                "urgency_score": pl.Float64,
+                "lead_time_days": pl.Float64,
+                "gap_days_lead_minus_stockout": pl.Float64,
                 "consumption_units_per_day": pl.Float64,
                 "last_available_consumption_date": pl.Utf8,
                 "consumption_data_quality_score": pl.Float64,
@@ -194,10 +198,29 @@ def calculate_reorder_recommendation(
         ]
     )
     
-    # Calculate urgency score (0-100, higher = more urgent)
-    # Based on:
-    # - How much lead time exceeds stockout time (more excess = more urgent)
-    # - How close to stockout (fewer days = more urgent)
+    # Section 3: urgency_band (critical <7 days, elevated <30, normal)
+    result = result.with_columns(
+        pl.when(pl.col("recommend_reorder") & (pl.col("days_to_stockout").is_not_null()))
+        .then(
+            pl.when(pl.col("days_to_stockout") < 7)
+            .then(pl.lit("critical"))
+            .when(pl.col("days_to_stockout") < 30)
+            .then(pl.lit("elevated"))
+            .otherwise(pl.lit("normal"))
+        )
+        .otherwise(pl.lit(""))
+        .alias("urgency_band")
+    )
+
+    # Urgency score (0-100): piecewise boost for critical/elevated (Section 3)
+    proximity_expr = (
+        pl.when(pl.col("days_to_stockout") < 7)
+        .then(40.0)
+        .when(pl.col("days_to_stockout") < 30)
+        .then(40.0 * (1.0 - (pl.col("days_to_stockout") - 7) / 23.0))
+        .otherwise((1.0 - (pl.col("days_to_stockout") / 90.0).clip(0, 1.0)) * 40.0)
+        .clip(0, 40)
+    )
     result = result.with_columns(
         [
             pl.when(
@@ -206,9 +229,7 @@ def calculate_reorder_recommendation(
                 & (pl.col("part_lead_time").is_not_null())
             )
             .then(
-                # Urgency based on excess lead time and proximity to stockout
                 (
-                    # Excess lead time component (0-60 points)
                     (
                         (
                             (pl.col("part_lead_time") - pl.col("days_to_stockout"))
@@ -216,26 +237,89 @@ def calculate_reorder_recommendation(
                         )
                         * 60
                     ).clip(0, 60)
-                    +
-                    # Proximity to stockout component (0-40 points, fewer days = higher score)
-                    (
-                        (1.0 - (pl.col("days_to_stockout") / 90.0).clip(0, 1.0)) * 40
-                    ).clip(0, 40)
+                    + proximity_expr
                 ).clip(0, 100)
             )
             .otherwise(0.0)
             .alias("urgency_score"),
         ]
     )
-    
+
+    # Human-interpretable columns: so a reader can see why reorder is recommended
+    result = result.with_columns(
+        [
+            pl.col("part_lead_time").alias("lead_time_days"),
+            pl.col("days_to_stockout").alias("days_until_stockout"),
+            pl.when(pl.col("recommend_reorder") & pl.col("part_lead_time").is_not_null() & pl.col("days_to_stockout").is_not_null())
+            .then((pl.col("part_lead_time") - pl.col("days_to_stockout")).clip(lower_bound=0))
+            .otherwise(None)
+            .alias("gap_days_lead_minus_stockout"),
+        ]
+    )
+    # quantity_available: from time_to_stockout (ensure present)
+    if "quantity_available" not in result.columns:
+        result = result.with_columns(pl.col("total_availability").alias("quantity_available"))
+
+    # Consumption aliases needed for why_reorder (before building the string)
+    result = result.with_columns(
+        [
+            pl.col("avg_daily_consumption").alias("consumption_units_per_day"),
+            pl.col("consumption_last_date").alias("last_available_consumption_date"),
+        ]
+    )
+
+    # why_reorder: single sentence explaining why reorder is needed (human-interpretable)
+    # Cast to Float64 before round so columns that are all-null (e.g. no consumption) are numeric
+    lead_days_str = pl.col("lead_time_days").cast(pl.Float64).fill_null(0).round(0).cast(pl.Utf8)
+    stockout_days_str = pl.col("days_until_stockout").cast(pl.Float64).fill_null(0).round(0).cast(pl.Utf8)
+    result = result.with_columns(
+        pl.when(pl.col("recommend_reorder"))
+        .then(
+            pl.concat_str(
+                [
+                    pl.lit("Lead time ("),
+                    lead_days_str,
+                    pl.lit(" days) exceeds time to stockout ("),
+                    stockout_days_str,
+                    pl.lit(" days) by "),
+                    pl.col("gap_days_lead_minus_stockout").fill_null(0).round(0).cast(pl.Utf8),
+                    pl.lit(" days; current stock "),
+                    pl.col("quantity_available").cast(pl.Utf8),
+                    pl.lit(" units at "),
+                    pl.col("avg_daily_consumption").cast(pl.Float64).fill_null(0).round(2).cast(pl.Utf8),
+                    pl.lit(" units/day. Reorder now to avoid stockout before delivery."),
+                ],
+                separator="",
+            )
+        )
+        .otherwise(
+            pl.when(pl.col("days_to_stockout").is_not_null() & (pl.col("days_to_stockout") > 0))
+            .then(
+                pl.concat_str(
+                    [
+                        pl.lit("No reorder needed: time to stockout ("),
+                        stockout_days_str,
+                        pl.lit(" days) exceeds lead time ("),
+                        lead_days_str,
+                        pl.lit(" days)."),
+                    ],
+                    separator="",
+                )
+            )
+            .otherwise(pl.lit(""))
+            .fill_null("")
+        )
+        .fill_null("")
+        .alias("why_reorder")
+    )
+
     # Fill nulls and select final columns
-    # consumption_units_per_day and last_available_consumption_date come from time_to_stockout
-    # (avg_daily_consumption and consumption_last_date)
     result = result.with_columns(
         [
             pl.col("recommend_reorder").fill_null(False),
             pl.col("part_lead_time").fill_null(0.0),
             pl.col("urgency_score").fill_null(0.0),
+            pl.col("gap_days_lead_minus_stockout").fill_null(0),
             pl.col("days_to_stockout_lower_95ci").fill_null(pl.col("days_to_stockout")),
             pl.col("days_to_stockout_upper_95ci").fill_null(pl.col("days_to_stockout")),
             pl.col("avg_daily_consumption").alias("consumption_units_per_day"),
@@ -248,20 +332,35 @@ def calculate_reorder_recommendation(
     result = result.with_columns(
         [
             pl.col("total_availability").fill_null(0).cast(pl.Int64),
+            pl.col("quantity_available").fill_null(pl.col("total_availability")).cast(pl.Int64),
             pl.col("consumption_units_per_day").fill_null(0.0),
             pl.col("last_available_consumption_date").fill_null(""),
         ]
-    ).select(
+    )
+    # Backward compatibility: keep part_lead_time and days_to_stockout (same as lead_time_days, days_until_stockout)
+    result = result.with_columns(
+        [
+            pl.col("lead_time_days").alias("part_lead_time"),
+            pl.col("days_until_stockout").alias("days_to_stockout"),
+        ]
+    )
+    result = result.select(
         [
             "part_number",
             "location",
-            "total_availability",
             "recommend_reorder",
+            "why_reorder",
+            "urgency_band",
+            "urgency_score",
+            "quantity_available",
+            "total_availability",
             "days_to_stockout",
+            "days_until_stockout",
             "days_to_stockout_lower_95ci",
             "days_to_stockout_upper_95ci",
             "part_lead_time",
-            "urgency_score",
+            "lead_time_days",
+            "gap_days_lead_minus_stockout",
             "consumption_units_per_day",
             "last_available_consumption_date",
             "consumption_data_quality_score",

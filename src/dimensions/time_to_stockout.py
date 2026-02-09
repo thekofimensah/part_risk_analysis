@@ -82,6 +82,7 @@ def calculate_time_to_stockout(
             - total_availability: Total availability at location (LocationDetails.TotalAvailability)
             - avg_daily_consumption: Average daily consumption rate
             - days_to_stockout: Days until stockout (None if no consumption or already out)
+            - days_to_stockout_pessimistic: Pessimistic estimate (upper consumption → sooner stockout; Section 3)
             - days_to_stockout_lower_95ci: Lower bound of 95% prediction interval (worst case)
             - days_to_stockout_upper_95ci: Upper bound of 95% prediction interval (best case)
             - is_out_of_stock: Boolean indicating if already out of stock (quantity <= 0)
@@ -103,6 +104,7 @@ def calculate_time_to_stockout(
                 "total_availability": pl.Int64,
                 "avg_daily_consumption": pl.Float64,
                 "days_to_stockout": pl.Float64,
+                "days_to_stockout_pessimistic": pl.Float64,
                 "days_to_stockout_lower_95ci": pl.Float64,
                 "days_to_stockout_upper_95ci": pl.Float64,
                 "is_out_of_stock": pl.Boolean,
@@ -126,6 +128,7 @@ def calculate_time_to_stockout(
                 "total_availability": pl.Int64,
                 "avg_daily_consumption": pl.Float64,
                 "days_to_stockout": pl.Float64,
+                "days_to_stockout_pessimistic": pl.Float64,
                 "days_to_stockout_lower_95ci": pl.Float64,
                 "days_to_stockout_upper_95ci": pl.Float64,
                 "is_out_of_stock": pl.Boolean,
@@ -150,6 +153,7 @@ def calculate_time_to_stockout(
                 "total_availability": pl.Int64,
                 "avg_daily_consumption": pl.Float64,
                 "days_to_stockout": pl.Float64,
+                "days_to_stockout_pessimistic": pl.Float64,
                 "days_to_stockout_lower_95ci": pl.Float64,
                 "days_to_stockout_upper_95ci": pl.Float64,
                 "is_out_of_stock": pl.Boolean,
@@ -297,9 +301,7 @@ def calculate_time_to_stockout(
             .then(None)
             .otherwise(pl.col("quantity_available") / pl.col("avg_daily_consumption"))
             .alias("days_to_stockout"),
-            # Calculate prediction intervals for stockout date using consumption CIs
-            # Lower bound: quantity / upper_ci (worst case: higher consumption = sooner stockout)
-            # Upper bound: quantity / lower_ci (best case: lower consumption = later stockout)
+            # Lower bound / pessimistic: quantity / upper_ci (worst case; Section 3)
             pl.when(
                 (pl.col("quantity_available") > 0)
                 & (pl.col("avg_daily_consumption_upper_95ci").is_not_null())
@@ -333,9 +335,13 @@ def calculate_time_to_stockout(
         ]
     )
     
-    # Fill nulls in CI columns (use point estimate if CI unavailable)
+    # Pessimistic = lower_95ci (same formula); fill nulls
+    result = result.with_columns(
+        pl.col("days_to_stockout_lower_95ci").alias("days_to_stockout_pessimistic")
+    )
     result = result.with_columns([
         pl.col("days_to_stockout_lower_95ci").fill_null(pl.col("days_to_stockout")),
+        pl.col("days_to_stockout_pessimistic").fill_null(pl.col("days_to_stockout")),
         pl.col("days_to_stockout_upper_95ci").fill_null(pl.col("days_to_stockout")),
         pl.col("consumption_std_error").fill_null(0.0),
         pl.col("data_quality_score").fill_null(0.0),
@@ -365,6 +371,7 @@ def calculate_time_to_stockout(
             "total_availability",
             "avg_daily_consumption",
             "days_to_stockout",
+            "days_to_stockout_pessimistic",
             "days_to_stockout_lower_95ci",
             "days_to_stockout_upper_95ci",
             "is_out_of_stock",

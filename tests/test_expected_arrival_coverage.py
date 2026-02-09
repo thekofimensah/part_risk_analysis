@@ -91,14 +91,15 @@ class TestExpectedArrivalCoverageBasic:
         )
         
         assert len(result) == 1
-        # Arrival quantity: 300
-        # Consumption until arrival (45 days * 5) = 225
-        # Coverage ratio: 300 / 225 > 1.0, so will cover
+        days = int(result["days_until_arrival"][0])
+        assert days >= 44, "arrival should be ~45 days ahead (avoids date flakiness)"
+        # Arrival quantity: 300; consumption until arrival = days * 5
+        # Coverage ratio: 300 / (days*5) > 1.0, so will cover
         assert result["will_cover_demand"][0] is True
         assert result["coverage_ratio"][0] >= 1.0
-        # Verify prediction intervals: lower = days * upper_ci (worst case), upper = days * lower_ci (best case)
-        assert result["consumption_until_arrival_lower_95ci"][0] == pytest.approx(45 * 5.5, rel=1e-6)  # 45 * (5.0 * 1.1)
-        assert result["consumption_until_arrival_upper_95ci"][0] == pytest.approx(45 * 4.5, rel=1e-6)  # 45 * (5.0 * 0.9)
+        # Prediction intervals: lower = days * upper_ci (worst case), upper = days * lower_ci (best case)
+        assert result["consumption_until_arrival_lower_95ci"][0] == pytest.approx(days * 5.5, rel=1e-6)
+        assert result["consumption_until_arrival_upper_95ci"][0] == pytest.approx(days * 4.5, rel=1e-6)
         # Quality columns will be defaults (0.0, "insufficient", False) since time_to_stockout_df doesn't have them
         # In real usage, these would come from time_to_stockout_df which has them from consumption dimension
         assert result["consumption_data_quality_score"][0] == 0.0  # Default when not in time_to_stockout_df
@@ -143,14 +144,15 @@ class TestExpectedArrivalCoverageBasic:
         )
         
         assert len(result) == 1
-        # Arrival quantity: 50
-        # Consumption until arrival (45 days * 5) = 225
-        # Coverage ratio: 50 / 225 < 1.0, so will not cover
+        days = int(result["days_until_arrival"][0])
+        assert days >= 44, "arrival should be ~45 days ahead"
+        # Arrival quantity: 50; consumption until arrival = days * 5
+        # Coverage ratio: 50 / (days*5) < 1.0, so will not cover
         assert result["will_cover_demand"][0] is False
         assert result["coverage_ratio"][0] < 1.0
-        # Verify prediction intervals
-        assert result["consumption_until_arrival_lower_95ci"][0] == pytest.approx(45 * 5.5, rel=1e-6)
-        assert result["consumption_until_arrival_upper_95ci"][0] == pytest.approx(45 * 4.5, rel=1e-6)
+        # Prediction intervals
+        assert result["consumption_until_arrival_lower_95ci"][0] == pytest.approx(days * 5.5, rel=1e-6)
+        assert result["consumption_until_arrival_upper_95ci"][0] == pytest.approx(days * 4.5, rel=1e-6)
 
     def test_no_expected_arrivals(self):
         """Test when there are no expected arrivals."""
@@ -239,12 +241,14 @@ class TestExpectedArrivalCoverageBasic:
             "consumption_until_arrival_lower_95ci",
             "consumption_until_arrival_upper_95ci",
             "coverage_ratio",
+            "coverage_marginal",
             "consumption_data_quality_score",
             "consumption_confidence_level",
             "has_sufficient_consumption_data",
         ]
         assert list(result.columns) == expected_columns
         assert result["will_cover_demand"].dtype == pl.Boolean
+        assert result["coverage_marginal"].dtype == pl.Boolean
         assert result["consumption_until_arrival_lower_95ci"].dtype == pl.Float64
         assert result["consumption_until_arrival_upper_95ci"].dtype == pl.Float64
         assert result["consumption_data_quality_score"].dtype == pl.Float64
@@ -294,6 +298,7 @@ class TestExpectedArrivalCoverageIntegration:
             "consumption_until_arrival_lower_95ci",
             "consumption_until_arrival_upper_95ci",
             "coverage_ratio",
+            "coverage_marginal",
             "consumption_data_quality_score",
             "consumption_confidence_level",
             "has_sufficient_consumption_data",

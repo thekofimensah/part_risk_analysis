@@ -22,7 +22,7 @@ This file contains information that should be remembered across sessions.
 - **Python packages**: See `requirements.txt`
 
 ### Key Directories
-- `docs/diagrams/` - D2 diagram source files (.d2) and generated SVGs
+- `docs/diagrams/` - D2 diagram source files (.d2) and generated SVGs; `data_overlay_section1.d2` documents Section 1 (sparse data) sophistication
 - `data_exploration/` - Data exploration scripts and mappings
 - `project_parameters/` - Project requirements and specifications
 - `src/` - Main source code (Dagster assets, dimensions, config)
@@ -48,3 +48,4 @@ This file contains information that should be remembered across sessions.
 - When updating diagrams, regenerate SVG using: `venv/bin/d2 docs/diagrams/data_overlay.d2 docs/diagrams/data_overlay.svg`
 - Check `project_parameters/` for requirements and conflicts
 - Data is sparse and noisy - focus on robust solutions
+- Consumption dimension (Section 1): weighted estimates, effective N in CIs, gap-aware quality, borrow strength; confidence_level can be "low_precision" for 1-2 months
