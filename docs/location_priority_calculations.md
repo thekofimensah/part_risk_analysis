@@ -104,9 +104,10 @@ The difference (60 backordered vs -20 in inventory) can occur because:
 
 ## Backorder Impact Severity Dimension
 
-Similar to location priority, but with different weights:
+Uses **location_priority** as input when available: the same backorder dollar amount is weighted by priority (higher-priority locations get a higher severity score). Otherwise the calculation is similar to location priority, but with different weights:
 
 1. **Dollar Value**: Up to 40 points (vs 50 in priority)
+
 2. **Customer Type**: Up to 25 points (vs 20 in priority)
    - Weights: Domestic=1.0, Export=1.8, Canada/Mexico=1.3
 3. **Fill Rate**: Up to 25 points (vs 30 in priority)

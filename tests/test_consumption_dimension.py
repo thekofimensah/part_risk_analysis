@@ -136,8 +136,8 @@ class TestConsumptionCalculation:
         today = datetime.now().date()
         expected_days = (today - first_date).days + 1
         assert row["total_days"] == expected_days
-        # Section 1: avg_daily_consumption is recency-weighted; full-period ref preserved
-        assert row["avg_daily_consumption_full_period"] == pytest.approx(121 / expected_days, rel=1e-6)
+        # avg_daily_consumption is recency-weighted; full-period ref in avg_daily_consumption_no_decay
+        assert row["avg_daily_consumption_no_decay"] == pytest.approx(121 / expected_days, rel=1e-6)
         assert row["avg_daily_consumption"] > 0 and row["num_months"] == 3
 
     def test_multiple_types_same_month(self):
@@ -160,7 +160,7 @@ class TestConsumptionCalculation:
         today = datetime.now().date()
         expected_days = (today - first_date).days + 1
         assert row["total_days"] == expected_days
-        assert row["avg_daily_consumption_full_period"] == pytest.approx(53 / expected_days, rel=1e-6)
+        assert row["avg_daily_consumption_no_decay"] == pytest.approx(53 / expected_days, rel=1e-6)
         assert row["num_months"] == 2  # Only 2 unique months
 
     def test_multiple_parts_locations(self):
@@ -198,7 +198,7 @@ class TestConsumptionCalculation:
         expected_days = (today - first_date).days + 1
         assert row["total_days"] == expected_days
         assert row["total_quantity"] == 57  # 28 + 29
-        assert row["avg_daily_consumption_full_period"] == pytest.approx(57 / expected_days, rel=1e-6)
+        assert row["avg_daily_consumption_no_decay"] == pytest.approx(57 / expected_days, rel=1e-6)
 
     def test_output_schema(self):
         """Test that output has correct schema."""
@@ -224,9 +224,9 @@ class TestConsumptionCalculation:
         ]
         assert all(col in result.columns for col in expected_cols), "Missing required columns"
         
-        # Sophisticated columns (Section 1: weighted estimates, gap-aware, borrow strength)
+        # Sophisticated columns (weighted estimates, gap-aware, borrow strength, trend)
         sophisticated_cols = [
-            "avg_daily_consumption_full_period",
+            "avg_daily_consumption_no_decay",
             "avg_daily_consumption_lower_95ci",
             "avg_daily_consumption_upper_95ci",
             "consumption_std_error",
@@ -234,6 +234,10 @@ class TestConsumptionCalculation:
             "confidence_level",
             "has_sufficient_data",
             "used_borrow_strength",
+            "consumption_trend",
+            "trend_slope",
+            "trend_confidence",
+            "demand_shift",
         ]
         assert all(col in result.columns for col in sophisticated_cols), "Missing sophisticated columns"
 
@@ -347,7 +351,7 @@ class TestConsumptionWithRealData:
         assert row["num_months"] == 5
         assert row["first_date"] == "2022-01-31"
         assert row["last_date"] == "2022-05-31"
-        assert row["avg_daily_consumption_full_period"] == pytest.approx(150 / expected_days, rel=1e-6)
+        assert row["avg_daily_consumption_no_decay"] == pytest.approx(150 / expected_days, rel=1e-6)
 
     def test_calculation_accuracy(self):
         """Test that calculation is mathematically correct."""
@@ -417,9 +421,9 @@ class TestConsumptionIntegration:
             )
             if len(test) > 0:
                 row = test.to_dicts()[0]
-                # Full-period average preserved in avg_daily_consumption_full_period (Section 1)
+                # Full-period average preserved in avg_daily_consumption_no_decay
                 manual_calc = row["total_quantity"] / row["total_days"]
-                assert abs(manual_calc - row["avg_daily_consumption_full_period"]) < 0.0001
+                assert abs(manual_calc - row["avg_daily_consumption_no_decay"]) < 0.0001
         except FileNotFoundError:
             pytest.skip("Raw data file not found, skipping integration test")
 

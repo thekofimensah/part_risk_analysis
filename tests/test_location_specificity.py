@@ -10,7 +10,6 @@ import polars as pl
 
 from src.dimensions.backorder_impact_severity import calculate_backorder_impact_severity
 from src.dimensions.consumption import calculate_consumption_per_part_location
-from src.dimensions.consumption_velocity import calculate_consumption_velocity
 from src.dimensions.location_priority import calculate_location_priority
 from src.dimensions.parts_out_of_stock import calculate_parts_out_of_stock
 from src.dimensions.reorder_recommendation import calculate_reorder_recommendation
@@ -48,8 +47,8 @@ class TestLocationSpecificity:
         assert part1_loc1["total_quantity"][0] == 100
         assert part1_loc2["total_quantity"][0] == 200
 
-    def test_consumption_velocity_is_location_specific(self):
-        """Test that consumption velocity is location-specific."""
+    def test_consumption_trend_is_location_specific(self):
+        """Test that consumption dimension (including trend) is location-specific."""
         sales_df = pl.DataFrame({
             "PartNumber": ["PART1", "PART1", "PART1", "PART1"],
             "Location": ["LOC1", "LOC1", "LOC2", "LOC2"],
@@ -57,18 +56,15 @@ class TestLocationSpecificity:
             "Quantity": [10, 20, 30, 40],
             "Type": ["All", "All", "All", "All"],
         })
-        
-        result = calculate_consumption_velocity(sales_df)
-        
-        # Should have 2 rows (1 part × 2 locations)
+        result = calculate_consumption_per_part_location(sales_df)
         assert len(result) == 2
         assert set(result["location"].to_list()) == {"LOC1", "LOC2"}
-        
-        # Verify different locations have different consumption
+        assert "consumption_trend" in result.columns
+        assert "trend_slope" in result.columns
         loc1 = result.filter(pl.col("location") == "LOC1")
         loc2 = result.filter(pl.col("location") == "LOC2")
-        assert loc1["avg_monthly_consumption"][0] == 15.0  # (10 + 20) / 2
-        assert loc2["avg_monthly_consumption"][0] == 35.0  # (30 + 40) / 2
+        assert loc1["total_quantity"][0] == 30
+        assert loc2["total_quantity"][0] == 70
 
     def test_backorder_impact_severity_is_location_specific(self):
         """Test that backorder impact severity is location-specific."""

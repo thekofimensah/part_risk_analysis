@@ -7,6 +7,7 @@ import polars as pl
 from dagster import AssetExecutionContext, asset
 
 from src.assets.raw_data_assets import raw_sales_backorders
+from src.assets.location_priority_assets import location_priority
 from src.dimensions.backorder_impact_severity import calculate_backorder_impact_severity
 
 if TYPE_CHECKING:
@@ -17,27 +18,30 @@ LOGGER = logging.getLogger(__name__)
 
 @asset(
     group_name="dimensions",
-    description="Calculate backorder impact severity per location",
-    deps=[raw_sales_backorders],
+    description="Calculate backorder impact severity per location (uses location_priority when available)",
+    deps=[raw_sales_backorders, location_priority],
 )
 def backorder_impact_severity(
-    context: AssetExecutionContext, raw_sales_backorders: pl.DataFrame
+    context: AssetExecutionContext,
+    raw_sales_backorders: pl.DataFrame,
+    location_priority: pl.DataFrame,
 ) -> pl.DataFrame:
     """Calculate backorder impact severity dimension.
     
-    Calculates severity of backorders based on dollar value, customer type,
-    and fill rate per location.
+    Uses location_priority as input: same backorder dollar amount is weighted higher
+    at higher-priority locations.
     
     Args:
         context: Dagster asset execution context.
         raw_sales_backorders: Raw sales_backorders DataFrame.
+        location_priority: Location priority dimension (priority_score used to weight severity).
         
     Returns:
         Polars DataFrame with backorder impact severity metrics.
     """
     context.log.info("Calculating backorder impact severity dimension...")
     
-    result = calculate_backorder_impact_severity(raw_sales_backorders)
+    result = calculate_backorder_impact_severity(raw_sales_backorders, location_priority)
     
     context.log.info(
         "Calculated backorder impact severity: %d part-location combinations",

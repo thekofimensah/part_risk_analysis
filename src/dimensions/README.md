@@ -42,8 +42,8 @@ The dimension produces a DataFrame with the following columns:
 - `data_quality_score` (float64): Data quality score (0-100, higher = more reliable)
 - `confidence_level` (str): Confidence level ("high" ≥12 months, "medium" 6-11, "low" 3-5, "low_precision" 1-2 months, "insufficient" 0)
 - `has_sufficient_data` (bool): Boolean indicating if sufficient data exists (≥3 months)
-- `avg_daily_consumption_full_period` (float64): Full-period average (total_quantity/total_days) for reference
-- `used_borrow_strength` (bool): True when estimate used part/location priors for &lt;3 months (Section 1)
+- `avg_daily_consumption_no_decay` (float64): Full-period average without recency decay (total_quantity/total_days); reference only
+- `used_borrow_strength` (bool): True when estimate used part/location priors for &lt;3 months (sparse data)
 
 ## Calculation Method
 
@@ -111,14 +111,14 @@ AAV392076   | M2       | 3960           | 1445       | 2.740484             | 45
 
 The consumption dimension includes sophisticated statistical enhancements to handle sparse, noisy data:
 
-### Section 1 (Sparse Data) Enhancements
+### Sparse Data Enhancements
 - **Weighted estimates**: Months weighted by recency (exponential decay); CIs use effective sample size
-- **Borrow strength**: Part/location priors for <3 months → "best guess" with `used_borrow_strength` and `low_precision`
+- **Borrow strength**: Part/location priors for <3 months → "best guess" with `used_borrow_strength` and `low_precision`. See *Borrow strength (used_borrow_strength)* below.
 - **Gap-aware recency**: Quality score penalises long gaps between last two observations
-- **Full-period reference**: `avg_daily_consumption_full_period` preserves total_quantity/total_days for comparison
+- **Full-period reference**: `avg_daily_consumption_no_decay` is total_quantity/total_days (no recency decay); use for comparison with decay-weighted `avg_daily_consumption`
 
 ### Confidence Intervals
-- **95% CIs**: From weighted variance and effective N (Section 1)
+- **95% CIs**: From weighted variance and effective N
 - **Standard Error**: Measure of estimate precision
 
 ### Data Quality Scoring
@@ -126,11 +126,32 @@ The consumption dimension includes sophisticated statistical enhancements to han
 - **Confidence Levels**: high (≥12), medium (6-11), low (3-5), low_precision (1-2), insufficient (0)
 - **Sufficient Data Flag**: ≥3 months of data
 
+### Borrow strength (used_borrow_strength)
+
+When a part-location has **&lt;3 months** of data, the estimate can be improved by "borrowing" from:
+
+1. **Part prior**: Mean consumption of **the same part** at **other locations** that have ≥3 months of data. Same SKU at other warehouses gives a plausible rate for this part.
+2. **Location prior**: Mean consumption at **this location** across **other parts** that have ≥3 months of data. Same warehouse’s overall activity level gives a plausible scale.
+
+The blended estimate is `(n × own_avg + 1 × prior) / (n + 1)` (or the prior alone if n=0). So we do **not** use "other parts’ consumption" to predict this part in isolation; we use (a) the same part elsewhere and (b) this location’s general level. Both are informative: the part prior is product-specific, the location prior is location-specific. `used_borrow_strength` is set to True whenever this blend was applied.
+
 ### Usage Recommendations
 - **Filter by `has_sufficient_data`**: Use `has_sufficient_data == True` to filter reliable calculations
 - **Use confidence intervals**: For critical decisions, consider the full range (lower to upper CI) rather than just the point estimate
 - **Check data quality score**: Higher scores (>70) indicate more reliable estimates
 - **Consider confidence level**: "High" confidence calculations are most reliable for planning
+
+### Uncertainty propagation (pipeline)
+
+Uncertainty from consumption is passed along the pipeline and used where it matters:
+
+- **Consumption** outputs: `avg_daily_consumption_lower_95ci`, `avg_daily_consumption_upper_95ci`, `consumption_std_error`, `confidence_level`, `data_quality_score`.
+- **Time to stockout** uses consumption CIs to compute `days_to_stockout_lower_95ci` and `days_to_stockout_upper_95ci` (worst/best case days until stockout).
+- **Supplier reliability** feeds into **expected arrival coverage** and **PO coverage adequacy**: lower reliability widens `effective_consumption_upper_95ci`, so coverage is judged more conservatively when suppliers are unreliable.
+- **Expected arrival coverage** and **PO coverage adequacy** use consumption CIs (and supplier reliability) to compute coverage and `coverage_marginal`.
+- **Reorder recommendation** uses time_to_stockout, **PO coverage**, **expected arrival coverage** (covered → no reorder; marginal → `needs_attention`), and **backorder severity** for prioritization: `reorder_priority = 0.6*urgency_score + 0.4*severity_score`.
+
+Downstream dimensions accept and forward these columns so that coverage and urgency decisions can use worst-case or best-case demand where appropriate. See each dimension’s docstring for which uncertainty columns it expects and forwards.
 
 ## Testing
 
@@ -360,45 +381,7 @@ result = calculate_parts_out_of_stock(qoh_df)
 
 ---
 
-## Consumption Velocity Dimension
-
-### Overview
-
-Calculates monthly consumption rate and trend (increasing/decreasing) per part per location. This dimension complements the consumption dimension by identifying trends in consumption patterns, not just average rates.
-
-### Design Rationale
-
-- **Purpose**: Identifies parts with accelerating or decelerating demand patterns, which is critical for proactive inventory management. A part with increasing consumption may need earlier reorder points, while decreasing consumption may indicate obsolescence risk.
-- **Trend Detection**: Compares recent 3-month average vs previous 3-month average to identify consumption acceleration or deceleration. This helps predict future demand changes before they become critical.
-- **10% Threshold**: Uses 10% change threshold to distinguish meaningful trends from normal variation, reducing false signals while capturing significant shifts.
-- **Rolling Window**: 3-month windows balance responsiveness to recent changes with stability against single-month anomalies.
-- **Location-Specific**: Trends are calculated per location to account for location-specific demand patterns (e.g., regional seasonality, local market conditions).
-
-### Output Schema
-
-- `part_number` (str): Part number
-- `location` (str): Location code
-- `avg_monthly_consumption` (float64): Average monthly consumption across all months
-- `consumption_trend` (str): "increasing", "decreasing", "stable", or "insufficient_data"
-- `num_months` (int64): Number of months with consumption data
-- `first_date` (str): First date with consumption
-- `last_date` (str): Last date with consumption
-- `recent_avg_consumption` (float64): Average consumption in last 3 months (if available)
-- `previous_avg_consumption` (float64): Average consumption in 3 months before that (if available)
-
-### Calculation Method
-
-1. **Aggregate by month**: Sum quantities across all types for each PartNumber + Location + Date
-2. **Calculate averages**: Average monthly consumption across all months
-3. **Trend detection**: Compare recent 3-month average vs previous 3-month average
-   - If `recent_avg > previous_avg * 1.1`: trend = "increasing"
-   - If `recent_avg < previous_avg * 0.9`: trend = "decreasing"
-   - Otherwise: trend = "stable"
-4. **Insufficient data**: If less than 2 months of data, trend = "insufficient_data"
-
-### Data Source
-
-- **sales_history**: Monthly consumption by location
+**Note**: Consumption trend (increasing/decreasing/stable) is calculated inside the **Consumption** dimension; see *Sophisticated Enhancements* and output columns `consumption_trend`, `trend_slope`, `demand_shift` in the Consumption Dimension above.
 
 ---
 
@@ -574,12 +557,16 @@ Recommends reorder when PartLeadTime > time_to_stockout per location. This dimen
 
 - `part_number` (str): Part number
 - `location` (str): Location code
-- `recommend_reorder` (bool): Whether reorder is recommended
+- `recommend_reorder` (bool): Whether reorder is recommended (false when PO or expected arrival coverage is adequate)
+- `needs_attention` (bool): True when coverage is marginal (e.g. covered but tight or slightly short)
 - `days_to_stockout` (float64): Days until stockout
 - `days_to_stockout_lower_95ci` (float64): Lower bound of 95% prediction interval (worst case)
 - `days_to_stockout_upper_95ci` (float64): Upper bound of 95% prediction interval (best case)
 - `part_lead_time` (float64): Average lead time for this part-location
 - `urgency_score` (float64): Urgency score (0-100, higher = more urgent)
+- `severity_score` (float64): Backorder severity (0-100) from backorder_impact_severity when provided; 0 otherwise
+- `reorder_priority` (float64): Combined priority (0-100): `0.6 * urgency_score + 0.4 * severity_score` for sorting
+- `backorder_dollar_value` (float64): Total backorder dollar amount at part-location (from backorder_impact_severity when provided; 0 otherwise)
 - `consumption_data_quality_score` (float64): Data quality score (0-100) from consumption dimension
 - `consumption_confidence_level` (str): Confidence level ("high", "medium", "low", "insufficient")
 - `has_sufficient_consumption_data` (bool): True if consumption has sufficient data (≥3 months)
@@ -588,13 +575,18 @@ Recommends reorder when PartLeadTime > time_to_stockout per location. This dimen
 
 1. **Get lead times**: Average PartLeadTime per part-location from part_receipts
 2. **Join with time_to_stockout**: Combine lead times with stockout predictions
-3. **Recommend reorder**: If `part_lead_time > days_to_stockout` and `days_to_stockout > 0`
-4. **Calculate urgency**: Based on excess lead time and proximity to stockout
+3. **Recommend reorder**: If `part_lead_time > days_to_stockout` and `days_to_stockout > 0`, unless PO coverage or expected arrival coverage is adequate (then no reorder)
+4. **Needs attention**: Set when coverage is marginal (e.g. coverage_ratio in [0.95, 1.05])
+5. **Calculate urgency**: Based on excess lead time and proximity to stockout
+6. **Reorder priority**: When backorder_impact_severity is provided, `reorder_priority = 0.6*urgency_score + 0.4*severity_score` for prioritization
 
 ### Data Sources
 
 - **time_to_stockout**: Time to stockout dimension
 - **part_receipts**: Lead time data
+- **po_coverage_adequacy** (optional): Covered part-locations do not get recommend_reorder; coverage_marginal sets needs_attention
+- **expected_arrival_coverage** (optional): Covered part-locations do not get recommend_reorder; coverage_marginal sets needs_attention
+- **backorder_impact_severity** (optional): Severity score used for reorder_priority; backorder_dollar_value is propagated to output
 
 ---
 
@@ -624,12 +616,14 @@ Checks if existing purchase orders will cover the demand gap until arrival per l
 
 - `part_number` (str): Part number
 - `location` (str): Location code
-- `coverage_adequate` (bool): Whether PO coverage is adequate
+- `coverage_adequate` (bool): Whether PO coverage is adequate (uses `effective_consumption_upper_95ci` when supplier reliability is provided)
+- `coverage_marginal` (bool): True when coverage_ratio in [0.95, 1.05] (barely covered or barely short)
 - `outstanding_po_quantity` (int64): Total outstanding PO quantity
 - `days_until_arrival` (int64): Days until first expected arrival
 - `consumption_until_arrival` (float64): Expected consumption until arrival
 - `consumption_until_arrival_lower_95ci` (float64): Lower bound of 95% CI (worst case: higher consumption)
 - `consumption_until_arrival_upper_95ci` (float64): Upper bound of 95% CI (best case: lower consumption)
+- `effective_consumption_upper_95ci` (float64): Upper bound widened by supplier reliability when unreliable
 - `coverage_ratio` (float64): Ratio of PO quantity to consumption (>=1.0 = adequate)
 - `consumption_data_quality_score` (float64): Data quality score (0-100) from consumption dimension
 - `consumption_confidence_level` (str): Confidence level ("high", "medium", "low", "insufficient")
@@ -640,9 +634,9 @@ Checks if existing purchase orders will cover the demand gap until arrival per l
 1. **Get outstanding POs**: Sum QuantityRemaining from part_receipts per part
 2. **Extract expected arrivals**: From PurchaseOrderDetails in sales_backorders
 3. **Calculate total PO quantity**: Outstanding + expected arrivals
-4. **Project consumption**: `consumption_until_arrival = days_until_arrival * avg_daily_consumption`
-5. **Calculate coverage ratio**: `coverage_ratio = total_po_quantity / consumption_until_arrival`
-6. **Determine adequacy**: `coverage_adequate = (coverage_ratio >= 1.0) and (total_po_quantity > 0)`
+4. **Project consumption**: `consumption_until_arrival = days_until_arrival * avg_daily_consumption`; CIs from consumption lower/upper_95ci
+5. **Effective upper CI**: When supplier_reliability is provided, `effective_consumption_upper_95ci = consumption_until_arrival_upper_95ci * (2 - reliability_score/100)` (wider when unreliable)
+6. **Determine adequacy**: `coverage_adequate = total_po_quantity >= effective_consumption_upper_95ci` and total_po_quantity > 0 and **days_until_arrival > 0** (past-due arrivals do not count as adequate). `coverage_marginal = 0.95 <= coverage_ratio <= 1.05`
 
 ### Data Sources
 
@@ -650,6 +644,7 @@ Checks if existing purchase orders will cover the demand gap until arrival per l
 - **sales_backorders**: Expected arrival dates and quantities
 - **part_receipts**: Outstanding PO quantities
 - **consumption_per_part_location**: Consumption rates
+- **supplier_reliability_per_location** (optional): Reliability score per part-location; widens uncertainty when low
 
 ---
 
@@ -663,7 +658,7 @@ Checks if expected PO arrivals will cover demand between now and arrival per loc
 
 - **Purpose**: Validates whether scheduled PO arrivals are sufficient to cover demand until they arrive. This is a forward-looking check that helps identify gaps before they become critical.
 - **Forward-Looking Validation**: Unlike PO coverage adequacy (which checks existing POs), this dimension focuses on scheduled arrivals from PurchaseOrderDetails. This provides visibility into whether scheduled inventory is sufficient.
-- **Coverage Calculation**: Compares expected arrival quantity against projected consumption until arrival. Will cover if: `arrival_quantity >= consumption_until_arrival`
+- **Coverage Calculation**: Compares expected arrival quantity against projected consumption. Will cover if: `arrival_quantity >= effective_consumption_upper_95ci` (or consumption_until_arrival when supplier reliability not provided)
 - **Consumption Projection**: Uses average daily consumption to project consumption until arrival, accounting for the time gap between now and when inventory arrives.
 - **Coverage Ratio**: Provides a ratio (arrival quantity / consumption) for easy interpretation. Ratio >= 1.0 means will cover, < 1.0 means insufficient.
 - **Location-Specific**: Coverage is per location because:
@@ -675,33 +670,33 @@ Checks if expected PO arrivals will cover demand between now and arrival per loc
 
 - `part_number` (str): Part number
 - `location` (str): Location code
-- `will_cover_demand` (bool): Whether expected arrivals will cover demand
+- `will_cover_demand` (bool): Whether expected arrivals will cover demand (uses effective_consumption_upper_95ci when supplier reliability provided)
 - `days_until_arrival` (int64): Days until first expected arrival
 - `arrival_quantity` (int64): Total quantity expected to arrive
 - `consumption_until_arrival` (float64): Expected consumption until arrival
 - `consumption_until_arrival_lower_95ci` (float64): Lower bound of 95% CI (worst case: higher consumption)
 - `consumption_until_arrival_upper_95ci` (float64): Upper bound of 95% CI (best case: lower consumption)
+- `effective_consumption_upper_95ci` (float64): Upper bound widened by supplier reliability when unreliable
 - `coverage_ratio` (float64): Ratio of arrival quantity to consumption (>=1.0 = will cover)
+- `coverage_marginal` (bool): True when coverage_ratio in [0.95, 1.05]
 - `consumption_data_quality_score` (float64): Data quality score (0-100) from consumption dimension
 - `consumption_confidence_level` (str): Confidence level ("high", "medium", "low", "insufficient")
 - `has_sufficient_consumption_data` (bool): True if consumption has sufficient data (≥3 months)
-- `arrival_quantity` (int64): Total quantity expected to arrive
-- `consumption_until_arrival` (float64): Expected consumption until arrival
-- `coverage_ratio` (float64): Ratio of arrival quantity to consumption (>=1.0 = will cover)
 
 ### Calculation Method
 
 1. **Extract expected arrivals**: From PurchaseOrderDetails in sales_backorders
 2. **Aggregate by part-location**: Sum quantities, get earliest arrival date
-3. **Project consumption**: `consumption_until_arrival = days_until_arrival * avg_daily_consumption`
-4. **Calculate coverage ratio**: `coverage_ratio = arrival_quantity / consumption_until_arrival`
-5. **Determine coverage**: `will_cover_demand = (coverage_ratio >= 1.0) and (days_until_arrival > 0)`
+3. **Project consumption**: `consumption_until_arrival = days_until_arrival * avg_daily_consumption`; CIs from consumption
+4. **Effective upper CI**: When supplier_reliability provided, `effective_consumption_upper_95ci = consumption_until_arrival_upper_95ci * (2 - reliability_score/100)`
+5. **Determine coverage**: `will_cover_demand = arrival_quantity >= effective_consumption_upper_95ci` (and days_until_arrival > 0). `coverage_marginal = 0.95 <= coverage_ratio <= 1.05`
 
 ### Data Sources
 
 - **time_to_stockout**: Time to stockout dimension
 - **sales_backorders**: Expected arrival dates and quantities
 - **consumption_per_part_location**: Consumption rates
+- **supplier_reliability_per_location** (optional): Reliability score per part-location; widens uncertainty when low
 
 ---
 

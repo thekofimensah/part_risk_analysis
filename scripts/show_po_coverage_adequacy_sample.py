@@ -78,9 +78,23 @@ def main():
     time_to_stockout_df = calculate_time_to_stockout(qoh_df, consumption_df)
     print(f"✓ Calculated time to stockout for {len(time_to_stockout_df):,} part-location combinations")
     
+    supplier_reliability_df = None
+    try:
+        from src.dimensions.supplier_reliability_per_location import (
+            calculate_supplier_reliability_per_location,
+        )
+        supplier_reliability_df = calculate_supplier_reliability_per_location(part_receipts_df)
+        print(f"✓ Computed supplier_reliability for {len(supplier_reliability_df):,} rows (optional uncertainty widening)")
+    except Exception:
+        pass
+
     print("\nCalculating po_coverage_adequacy dimension...")
     result = calculate_po_coverage_adequacy(
-        time_to_stockout_df, backorders_df, part_receipts_df, consumption_df
+        time_to_stockout_df,
+        backorders_df,
+        part_receipts_df,
+        consumption_df,
+        supplier_reliability_df=supplier_reliability_df,
     )
     print(f"✓ Calculated PO coverage adequacy for {len(result):,} part-location combinations")
     
@@ -117,6 +131,10 @@ def main():
     print(f"\nPO Coverage status:")
     print(f"  Adequate: {len(adequate):,} ({len(adequate)/len(result)*100:.1f}%)")
     print(f"  Inadequate: {len(inadequate):,} ({len(inadequate)/len(result)*100:.1f}%)")
+    if "coverage_marginal" in result.columns:
+        marginal = result.filter(result["coverage_marginal"])
+        if len(marginal) > 0:
+            print(f"  Coverage marginal (ratio in [0.95, 1.05]): {len(marginal):,}")
     
     if len(result) > 0:
         print(f"\nCoverage ratio statistics:")

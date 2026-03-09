@@ -1,0 +1,217 @@
+# Current dimensions – data flow
+# Left: Elasticsearch indices and original field names. Right: dimension pipeline.
+# Run: venv/bin/d2 docs/diagrams/dimensions_current.d2 docs/diagrams/dimensions_current.svg
+
+direction: right
+
+# =============================================================================
+# SOURCE INDICES (Left – one row)
+# =============================================================================
+
+qoh_history_index: {
+  label: "qoh_history\n(Elasticsearch Index)\nInventory levels per location\nsince August 2025\nLocationDetails is nested"
+  style.fill: "#e1f5ff"
+  style.stroke: "#01579b"
+  style.font-size: 14
+  shape: circle
+}
+
+sales_backorders_index: {
+  label: "sales_backorders\n(Elasticsearch Index)\nCurrent backorder snapshots\nNo historical data"
+  style.fill: "#e1f5ff"
+  style.stroke: "#01579b"
+  style.font-size: 14
+  shape: circle
+}
+
+sales_history_index: {
+  label: "sales_history\n(Elasticsearch Index)\nMonthly consumption by location"
+  style.fill: "#e1f5ff"
+  style.stroke: "#01579b"
+  style.font-size: 14
+  shape: circle
+}
+
+part_receipts_index: {
+  label: "part_receipts\n(Elasticsearch Index)\nInventory received from suppliers\nPartLeadTime recalculated nightly"
+  style.fill: "#e1f5ff"
+  style.stroke: "#01579b"
+  style.font-size: 14
+  shape: circle
+}
+
+# =============================================================================
+# FIELDS FROM EACH INDEX (original field names, left side)
+# =============================================================================
+
+qoh_history_fields: {
+  qoh_PartNumber: { label: "PartNumber"; style.fill: "#fff9c4"; style.stroke: "#f57f17" }
+  qoh_SKU: { label: "SKU"; style.fill: "#fff9c4"; style.stroke: "#f57f17" }
+  qoh_LocationDetails_Location: { label: "LocationDetails.Location"; style.fill: "#fff9c4"; style.stroke: "#f57f17" }
+  qoh_LocationDetails_QuantityAvailable: { label: "LocationDetails.QuantityAvailable"; style.fill: "#fff9c4"; style.stroke: "#f57f17" }
+  qoh_LocationDetails_QuantityOnHand: { label: "LocationDetails.QuantityOnHand"; style.fill: "#fff9c4"; style.stroke: "#f57f17" }
+  qoh_DateTimeUpdated: { label: "DateTimeUpdated"; style.fill: "#fff9c4"; style.stroke: "#f57f17" }
+}
+
+sales_backorders_fields: {
+  sb_PartNumber: { label: "PartNumber"; style.fill: "#c8e6c9"; style.stroke: "#2e7d32" }
+  sb_Location: { label: "Location"; style.fill: "#c8e6c9"; style.stroke: "#2e7d32" }
+  sb_BackOrderDollarAmount: { label: "BackOrderDollarAmount"; style.fill: "#c8e6c9"; style.stroke: "#2e7d32" }
+  sb_OrderFillRate: { label: "OrderFillRate"; style.fill: "#c8e6c9"; style.stroke: "#2e7d32" }
+  sb_CustomerType: { label: "CustomerType"; style.fill: "#c8e6c9"; style.stroke: "#2e7d32" }
+  sb_QuantityBackOrdered: { label: "QuantityBackOrdered"; style.fill: "#c8e6c9"; style.stroke: "#2e7d32" }
+  sb_PurchaseOrderDetails_ExpectedArrivalDates: { label: "PurchaseOrderDetails.ExpectedArrivalDates"; style.fill: "#c8e6c9"; style.stroke: "#2e7d32" }
+  sb_PurchaseOrderDetails_ExpectedArrivalDates_ExpectedArrivalQty: { label: "ExpectedArrivalQty"; style.fill: "#c8e6c9"; style.stroke: "#2e7d32" }
+  sb_PurchaseOrderDetails_Location: { label: "PurchaseOrderDetails.Location"; style.fill: "#c8e6c9"; style.stroke: "#2e7d32" }
+}
+
+sales_history_fields: {
+  sh_PartNumber: { label: "PartNumber"; style.fill: "#f8bbd0"; style.stroke: "#880e4f" }
+  sh_Location: { label: "Location"; style.fill: "#f8bbd0"; style.stroke: "#880e4f" }
+  sh_Quantity: { label: "Quantity"; style.fill: "#f8bbd0"; style.stroke: "#880e4f" }
+  sh_Date: { label: "Date"; style.fill: "#f8bbd0"; style.stroke: "#880e4f" }
+}
+
+part_receipts_fields: {
+  pr_PartNumber: { label: "PartNumber"; style.fill: "#ffe0b2"; style.stroke: "#e65100" }
+  pr_Location: { label: "Location"; style.fill: "#ffe0b2"; style.stroke: "#e65100" }
+  pr_PartLeadTime: { label: "PartLeadTime"; style.fill: "#ffe0b2"; style.stroke: "#e65100" }
+  pr_Supplier: { label: "Supplier"; style.fill: "#ffe0b2"; style.stroke: "#e65100" }
+  pr_QuantityRemaining: { label: "QuantityRemaining"; style.fill: "#ffe0b2"; style.stroke: "#e65100" }
+  pr_DateReceived: { label: "DateReceived"; style.fill: "#ffe0b2"; style.stroke: "#e65100" }
+  pr_DateReleased: { label: "DateReleased"; style.fill: "#ffe0b2"; style.stroke: "#e65100" }
+}
+
+# =============================================================================
+# Dimensions (layer 1: only raw/field inputs)
+# =============================================================================
+
+consumption_per_part_location: {
+  label: "consumption_per_part_location\nAvg daily consumption, CIs, trend,\nquality score, borrow strength"
+  shape: hexagon
+  style.fill: "#c8e6c9"
+  style.stroke: "#2e7d32"
+}
+
+parts_out_of_stock: {
+  label: "parts_out_of_stock\nOut-of-stock per part-location"
+  shape: hexagon
+  style.fill: "#c8e6c9"
+  style.stroke: "#2e7d32"
+}
+
+supplier_reliability_per_location: {
+  label: "supplier_reliability_per_location\nReliability score per part-location"
+  shape: hexagon
+  style.fill: "#c8e6c9"
+  style.stroke: "#2e7d32"
+}
+
+# =============================================================================
+# Dimensions (layer 2: depend on layer 1 or raw)
+# =============================================================================
+
+time_to_stockout: {
+  label: "time_to_stockout\nDays until stockout, CIs"
+  shape: hexagon
+  style.fill: "#fff9c4"
+  style.stroke: "#f9a825"
+}
+
+location_priority: {
+  label: "location_priority\nPriority score (backorders, fill rate)"
+  shape: hexagon
+  style.fill: "#fff9c4"
+  style.stroke: "#f9a825"
+}
+
+# =============================================================================
+# Dimensions (layer 3)
+# =============================================================================
+
+backorder_impact_severity: {
+  label: "backorder_impact_severity\nSeverity score (uses location_priority)"
+  shape: hexagon
+  style.fill: "#ffccbc"
+  style.stroke: "#d84315"
+}
+
+expected_arrival_coverage: {
+  label: "expected_arrival_coverage\nWill arrivals cover demand?\n(uses supplier reliability for uncertainty)"
+  shape: hexagon
+  style.fill: "#ffccbc"
+  style.stroke: "#d84315"
+}
+
+po_coverage_adequacy: {
+  label: "po_coverage_adequacy\nDoes PO cover demand until arrival?\n(uses supplier reliability for uncertainty)"
+  shape: hexagon
+  style.fill: "#ffccbc"
+  style.stroke: "#d84315"
+}
+
+# =============================================================================
+# Dimensions (layer 4: final)
+# =============================================================================
+
+reorder_recommendation: {
+  label: "reorder_recommendation\nRecommend reorder, needs_attention,\nreorder_priority (PO + expected arrival + severity)"
+  shape: hexagon
+  style.fill: "#e1bee7"
+  style.stroke: "#7b1fa2"
+}
+
+# =============================================================================
+# Edges: Index → Fields
+# =============================================================================
+
+qoh_history_index -> qoh_history_fields: "parsed from"
+sales_backorders_index -> sales_backorders_fields: "parsed from"
+sales_history_index -> sales_history_fields: "parsed from"
+part_receipts_index -> part_receipts_fields: "parsed from"
+
+# =============================================================================
+# Edges: Fields → Dimensions (layer 1)
+# =============================================================================
+
+sales_history_fields -> consumption_per_part_location: "consumption rate by location?"
+qoh_history_fields -> parts_out_of_stock: "who is out of stock?"
+part_receipts_fields -> supplier_reliability_per_location: "lead time, on-time delivery"
+
+# =============================================================================
+# Edges: layer 1 + fields → layer 2
+# =============================================================================
+
+qoh_history_fields -> time_to_stockout: "inventory level"
+consumption_per_part_location -> time_to_stockout: "when will we run out?"
+
+sales_backorders_fields -> location_priority: "dollar, fill rate, customer"
+parts_out_of_stock -> location_priority: "stockout penalty"
+
+# =============================================================================
+# Edges: layer 2 → layer 3
+# =============================================================================
+
+sales_backorders_fields -> backorder_impact_severity: "backorder magnitude"
+location_priority -> backorder_impact_severity: "weight severity by priority"
+
+time_to_stockout -> expected_arrival_coverage: "demand until arrival"
+sales_backorders_fields -> expected_arrival_coverage: "arrival dates & qty"
+consumption_per_part_location -> expected_arrival_coverage: "consumption CIs"
+supplier_reliability_per_location -> expected_arrival_coverage: "widen uncertainty if unreliable"
+
+time_to_stockout -> po_coverage_adequacy: "demand until arrival"
+sales_backorders_fields -> po_coverage_adequacy: "arrival dates & qty"
+part_receipts_fields -> po_coverage_adequacy: "outstanding PO qty"
+consumption_per_part_location -> po_coverage_adequacy: "consumption CIs"
+supplier_reliability_per_location -> po_coverage_adequacy: "widen uncertainty if unreliable"
+
+# =============================================================================
+# Edges: layer 3 → layer 4
+# =============================================================================
+
+time_to_stockout -> reorder_recommendation: "lead time vs stockout?"
+part_receipts_fields -> reorder_recommendation: "lead time"
+po_coverage_adequacy -> reorder_recommendation: "covered → no reorder"
+expected_arrival_coverage -> reorder_recommendation: "covered → no reorder"
+backorder_impact_severity -> reorder_recommendation: "prioritize by severity"

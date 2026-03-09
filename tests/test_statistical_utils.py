@@ -1,4 +1,4 @@
-"""Tests for statistical utilities (Section 1 sparse data)."""
+"""Tests for statistical utilities (sparse data, weighted CIs, quality score)."""
 
 import pytest
 
@@ -9,7 +9,6 @@ from src.dimensions._statistical_utils import (
     effective_sample_size,
     exponential_decay_weights,
     get_confidence_level,
-    get_confidence_level_adaptive,
     weighted_mean_confidence_interval,
 )
 
@@ -66,7 +65,7 @@ class TestExponentialDecayWeights:
 
 
 class TestDataQualityScoreGapPenalty:
-    """Tests for gap-aware data quality score (Section 1)."""
+    """Tests for gap-aware data quality score."""
 
     def test_no_gap(self):
         s = calculate_data_quality_score(4, 12, 10, None)
@@ -79,7 +78,7 @@ class TestDataQualityScoreGapPenalty:
 
 
 class TestGetConfidenceLevel:
-    """Tests for get_confidence_level (Section 1: low_precision)."""
+    """Tests for get_confidence_level (low_precision for 1-2 months)."""
 
     def test_insufficient_zero(self):
         assert get_confidence_level(0) == "insufficient"
@@ -97,9 +96,3 @@ class TestGetConfidenceLevel:
         assert get_confidence_level(12) == "high"
 
 
-class TestGetConfidenceLevelAdaptive:
-    """Tests for get_confidence_level_adaptive."""
-
-    def test_same_as_get_confidence_level_when_not_sparse(self):
-        assert get_confidence_level_adaptive(2, global_sparse=False) == "low_precision"
-        assert get_confidence_level_adaptive(3) == "low"

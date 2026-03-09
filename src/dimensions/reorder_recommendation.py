@@ -1,15 +1,16 @@
 """Calculate reorder recommendation dimension.
 
-Recommends reorder when PartLeadTime > time_to_stockout per part per location.
-All calculations are location-specific.
+Recommends reorder when PartLeadTime > time_to_stockout per part per location, unless
+coverage (from PO coverage or expected arrival) already covers demand. All calculations
+are location-specific.
 
 Design Rationale:
-- Simple but critical rule: reorder when lead time exceeds time to stockout. This ensures
-  new inventory arrives before current stock runs out.
+- Core rule: reorder when lead time exceeds time to stockout, unless already covered.
+- When po_coverage_adequacy is provided: "covered" POs do not need reorder; "covered but
+  marginal" or "covered but late" are marked for attention, not reordered.
 - Location-specific recommendations are essential because lead times and stockout times
   can vary significantly by location.
-- Urgency score helps prioritize which reorders need immediate attention vs. those that
-  can be planned.
+- Urgency score helps prioritize which reorders need immediate attention.
 """
 
 import logging
@@ -22,7 +23,11 @@ LOGGER = logging.getLogger(__name__)
 
 
 def calculate_reorder_recommendation(
-    time_to_stockout_df: pl.DataFrame, part_receipts_df: pl.DataFrame
+    time_to_stockout_df: pl.DataFrame,
+    part_receipts_df: pl.DataFrame,
+    po_coverage_adequacy_df: pl.DataFrame | None = None,
+    expected_arrival_coverage_df: pl.DataFrame | None = None,
+    backorder_severity_df: pl.DataFrame | None = None,
 ) -> pl.DataFrame:
     """Calculate reorder recommendation per part per location.
     
@@ -54,6 +59,17 @@ def calculate_reorder_recommendation(
             has_sufficient_consumption_data.
         part_receipts_df: Polars DataFrame from raw_part_receipts asset.
             Expected columns: PartNumber, Location, PartLeadTime.
+        po_coverage_adequacy_df: Optional DataFrame from po_coverage_adequacy dimension.
+            When provided, must have columns part_number, location, coverage_adequate,
+            coverage_marginal. Rows with coverage_adequate=True do not get recommend_reorder.
+        expected_arrival_coverage_df: Optional DataFrame from expected_arrival_coverage dimension.
+            When provided, must have columns part_number, location, will_cover_demand,
+            coverage_marginal. Rows with will_cover_demand=True do not get recommend_reorder.
+        backorder_severity_df: Optional DataFrame from backorder_impact_severity dimension.
+            When provided, must have columns part_number, location, severity_score (0-100);
+            optionally backorder_dollar_value (propagated to output).
+            Used for prioritization: reorder_priority combines urgency_score and severity_score
+            so high-severity reorders rank higher (e.g. sort by reorder_priority when recommend_reorder).
             
     Returns:
         Polars DataFrame with columns:
@@ -65,12 +81,18 @@ def calculate_reorder_recommendation(
             - days_to_stockout_lower_95ci: Lower bound of 95% prediction interval (worst case)
             - days_to_stockout_upper_95ci: Upper bound of 95% prediction interval (best case)
             - part_lead_time: Average lead time for this part-location
-            - urgency_score: Urgency score (0-100, higher = more urgent)
+            - urgency_score: Urgency score (0-100, higher = more urgent, time-based)
+            - severity_score: Backorder impact severity (0-100) when backorder_severity provided
+            - reorder_priority: Combined priority (0-100) for recommend_reorder rows: 0.6*urgency + 0.4*severity; for sorting/prioritization
+            - backorder_dollar_value: Total backorder dollar amount at part-location (from backorder_severity when provided, else 0.0)
             - consumption_units_per_day: Average daily consumption (units/day) for this part-location
             - last_available_consumption_date: Last date with consumption/sales data (YYYY-MM-DD)
             - consumption_data_quality_score: Data quality score (0-100) from consumption dimension
             - consumption_confidence_level: Confidence level ("high", "medium", "low", "insufficient")
             - has_sufficient_consumption_data: Boolean indicating if consumption has sufficient data (≥3 months)
+            - needs_attention: True when covered AND marginal (coverage ratio in [0.95, 1.05] from
+              po_coverage_adequacy or expected_arrival_coverage). Zero rows is normal if no
+              part-locations fall in that band.
     """
     if time_to_stockout_df.is_empty():
         LOGGER.warning("Empty time_to_stockout DataFrame provided")
@@ -82,18 +104,22 @@ def calculate_reorder_recommendation(
                 "why_reorder": pl.Utf8,
                 "urgency_band": pl.Utf8,
                 "urgency_score": pl.Float64,
+                "severity_score": pl.Float64,
+                "reorder_priority": pl.Float64,
+                "needs_attention": pl.Boolean,
                 "quantity_available": pl.Int64,
                 "total_availability": pl.Int64,
                 "days_until_stockout": pl.Float64,
                 "days_to_stockout_lower_95ci": pl.Float64,
                 "days_to_stockout_upper_95ci": pl.Float64,
-                "lead_time_days": pl.Float64,
+                "part_lead_time": pl.Float64,
                 "gap_days_lead_minus_stockout": pl.Float64,
                 "consumption_units_per_day": pl.Float64,
                 "last_available_consumption_date": pl.Utf8,
                 "consumption_data_quality_score": pl.Float64,
-                "consumption_confidence_level": pl.Utf8,
-                "has_sufficient_consumption_data": pl.Boolean,
+            "consumption_confidence_level": pl.Utf8,
+            "has_sufficient_consumption_data": pl.Boolean,
+            "backorder_dollar_value": pl.Float64,
             }
         )
     
@@ -182,23 +208,101 @@ def calculate_reorder_recommendation(
             how="left",
         )
     
+    # Optional: join PO coverage; when coverage_adequate, do not recommend reorder
+    if po_coverage_adequacy_df is not None and not po_coverage_adequacy_df.is_empty():
+        needed = ["part_number", "location", "coverage_adequate", "coverage_marginal"]
+        if all(c in po_coverage_adequacy_df.columns for c in needed):
+            result = result.join(
+                po_coverage_adequacy_df.select(needed),
+                on=["part_number", "location"],
+                how="left",
+            )
+            result = result.with_columns(
+                [
+                    pl.col("coverage_adequate").fill_null(False),
+                    pl.col("coverage_marginal").fill_null(False),
+                ]
+            )
+        else:
+            result = result.with_columns(
+                [pl.lit(False).alias("coverage_adequate"), pl.lit(False).alias("coverage_marginal")]
+            )
+    else:
+        result = result.with_columns(
+            [pl.lit(False).alias("coverage_adequate"), pl.lit(False).alias("coverage_marginal")]
+        )
+
+    # Optional: join expected arrival coverage; when will_cover_demand, do not recommend reorder
+    if expected_arrival_coverage_df is not None and not expected_arrival_coverage_df.is_empty():
+        ea_needed = ["part_number", "location", "will_cover_demand", "coverage_marginal"]
+        if all(c in expected_arrival_coverage_df.columns for c in ea_needed):
+            ea = expected_arrival_coverage_df.select(
+                pl.col("part_number"),
+                pl.col("location"),
+                pl.col("will_cover_demand").alias("ea_will_cover"),
+                pl.col("coverage_marginal").alias("ea_marginal"),
+            )
+            result = result.join(ea, on=["part_number", "location"], how="left")
+            result = result.with_columns(
+                [
+                    pl.col("ea_will_cover").fill_null(False),
+                    pl.col("ea_marginal").fill_null(False),
+                ]
+            )
+        else:
+            result = result.with_columns(
+                [pl.lit(False).alias("ea_will_cover"), pl.lit(False).alias("ea_marginal")]
+            )
+    else:
+        result = result.with_columns(
+            [pl.lit(False).alias("ea_will_cover"), pl.lit(False).alias("ea_marginal")]
+        )
+
+    # Covered = PO adequate OR expected arrival will cover; marginal = either is marginal
+    result = result.with_columns(
+        [
+            (pl.col("coverage_adequate") | pl.col("ea_will_cover")).alias("covered"),
+            (pl.col("coverage_marginal") | pl.col("ea_marginal")).alias("any_marginal"),
+        ]
+    )
+
     # Calculate reorder recommendation
     # Recommend reorder if:
     # 1. Not already out of stock (days_to_stockout is not None and > 0)
     # 2. Lead time > time_to_stockout (will run out before new order arrives)
+    # 3. Not covered (neither PO coverage_adequate nor expected arrival will_cover_demand)
+    base_reorder = (
+        (pl.col("days_to_stockout").is_not_null())
+        & (pl.col("days_to_stockout") > 0)
+        & (pl.col("part_lead_time").is_not_null())
+        & (pl.col("part_lead_time") > pl.col("days_to_stockout"))
+    )
     result = result.with_columns(
         [
-            # Recommend reorder if lead time exceeds time to stockout
-            (
-                (pl.col("days_to_stockout").is_not_null())
-                & (pl.col("days_to_stockout") > 0)
-                & (pl.col("part_lead_time").is_not_null())
-                & (pl.col("part_lead_time") > pl.col("days_to_stockout"))
-            ).alias("recommend_reorder"),
+            (base_reorder & ~pl.col("covered")).alias("recommend_reorder"),
+            (pl.col("covered") & pl.col("any_marginal")).alias("needs_attention"),
         ]
     )
+
+    # Optional: join backorder severity for prioritization (urgency + impact); propagate backorder_dollar_value
+    if backorder_severity_df is not None and not backorder_severity_df.is_empty() and "severity_score" in backorder_severity_df.columns:
+        severity_cols = ["part_number", "location", "severity_score"]
+        if "backorder_dollar_value" in backorder_severity_df.columns:
+            severity_cols.append("backorder_dollar_value")
+        result = result.join(
+            backorder_severity_df.select(severity_cols),
+            on=["part_number", "location"],
+            how="left",
+        )
+        result = result.with_columns(pl.col("severity_score").fill_null(0.0))
+        if "backorder_dollar_value" in result.columns:
+            result = result.with_columns(pl.col("backorder_dollar_value").fill_null(0.0))
+    else:
+        result = result.with_columns(pl.lit(0.0).alias("severity_score"))
+    if "backorder_dollar_value" not in result.columns:
+        result = result.with_columns(pl.lit(0.0).alias("backorder_dollar_value"))
     
-    # Section 3: urgency_band (critical <7 days, elevated <30, normal)
+    # urgency_band (critical <7 days, elevated <30, normal)
     result = result.with_columns(
         pl.when(pl.col("recommend_reorder") & (pl.col("days_to_stockout").is_not_null()))
         .then(
@@ -212,7 +316,7 @@ def calculate_reorder_recommendation(
         .alias("urgency_band")
     )
 
-    # Urgency score (0-100): piecewise boost for critical/elevated (Section 3)
+    # Urgency score (0-100): piecewise boost for critical/elevated
     proximity_expr = (
         pl.when(pl.col("days_to_stockout") < 7)
         .then(40.0)
@@ -245,10 +349,16 @@ def calculate_reorder_recommendation(
         ]
     )
 
+    # reorder_priority: combined 0-100 for prioritization (time urgency + backorder impact). Use for sorting when recommend_reorder.
+    result = result.with_columns(
+        (
+            pl.col("urgency_score") * 0.6 + pl.col("severity_score") * 0.4
+        ).clip(0, 100).alias("reorder_priority")
+    )
+
     # Human-interpretable columns: so a reader can see why reorder is recommended
     result = result.with_columns(
         [
-            pl.col("part_lead_time").alias("lead_time_days"),
             pl.col("days_to_stockout").alias("days_until_stockout"),
             pl.when(pl.col("recommend_reorder") & pl.col("part_lead_time").is_not_null() & pl.col("days_to_stockout").is_not_null())
             .then((pl.col("part_lead_time") - pl.col("days_to_stockout")).clip(lower_bound=0))
@@ -270,7 +380,7 @@ def calculate_reorder_recommendation(
 
     # why_reorder: single sentence explaining why reorder is needed (human-interpretable)
     # Cast to Float64 before round so columns that are all-null (e.g. no consumption) are numeric
-    lead_days_str = pl.col("lead_time_days").cast(pl.Float64).fill_null(0).round(0).cast(pl.Utf8)
+    lead_days_str = pl.col("part_lead_time").cast(pl.Float64).fill_null(0).round(0).cast(pl.Utf8)
     stockout_days_str = pl.col("days_until_stockout").cast(pl.Float64).fill_null(0).round(0).cast(pl.Utf8)
     result = result.with_columns(
         pl.when(pl.col("recommend_reorder"))
@@ -293,7 +403,13 @@ def calculate_reorder_recommendation(
             )
         )
         .otherwise(
-            pl.when(pl.col("days_to_stockout").is_not_null() & (pl.col("days_to_stockout") > 0))
+            pl.when(pl.col("covered"))
+            .then(
+                pl.when(pl.col("needs_attention"))
+                .then(pl.lit("Covered (PO or expected arrival) but marginal; monitor and consider attention."))
+                .otherwise(pl.lit("Covered (PO or expected arrival); no reorder needed."))
+            )
+            .when(pl.col("days_to_stockout").is_not_null() & (pl.col("days_to_stockout") > 0))
             .then(
                 pl.concat_str(
                     [
@@ -317,8 +433,11 @@ def calculate_reorder_recommendation(
     result = result.with_columns(
         [
             pl.col("recommend_reorder").fill_null(False),
+            pl.col("needs_attention").fill_null(False),
             pl.col("part_lead_time").fill_null(0.0),
             pl.col("urgency_score").fill_null(0.0),
+            pl.col("severity_score").fill_null(0.0),
+            pl.col("reorder_priority").fill_null(0.0),
             pl.col("gap_days_lead_minus_stockout").fill_null(0),
             pl.col("days_to_stockout_lower_95ci").fill_null(pl.col("days_to_stockout")),
             pl.col("days_to_stockout_upper_95ci").fill_null(pl.col("days_to_stockout")),
@@ -327,6 +446,7 @@ def calculate_reorder_recommendation(
             pl.col("consumption_data_quality_score").fill_null(0.0),
             pl.col("consumption_confidence_level").fill_null("insufficient"),
             pl.col("has_sufficient_consumption_data").fill_null(False),
+            pl.col("backorder_dollar_value").fill_null(0.0),
         ]
     )
     result = result.with_columns(
@@ -337,21 +457,20 @@ def calculate_reorder_recommendation(
             pl.col("last_available_consumption_date").fill_null(""),
         ]
     )
-    # Backward compatibility: keep part_lead_time and days_to_stockout (same as lead_time_days, days_until_stockout)
-    result = result.with_columns(
-        [
-            pl.col("lead_time_days").alias("part_lead_time"),
-            pl.col("days_until_stockout").alias("days_to_stockout"),
-        ]
-    )
+    # Ensure days_to_stockout column exists (alias of days_until_stockout for backward compatibility)
+    result = result.with_columns(pl.col("days_until_stockout").alias("days_to_stockout"))
     result = result.select(
         [
             "part_number",
             "location",
             "recommend_reorder",
             "why_reorder",
+            "needs_attention",
             "urgency_band",
             "urgency_score",
+            "severity_score",
+            "reorder_priority",
+            "backorder_dollar_value",
             "quantity_available",
             "total_availability",
             "days_to_stockout",
@@ -359,7 +478,6 @@ def calculate_reorder_recommendation(
             "days_to_stockout_lower_95ci",
             "days_to_stockout_upper_95ci",
             "part_lead_time",
-            "lead_time_days",
             "gap_days_lead_minus_stockout",
             "consumption_units_per_day",
             "last_available_consumption_date",

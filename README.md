@@ -15,8 +15,7 @@ elk/
 ├── tests/                  # Test files
 ├── docs/                   # Documentation
 │   ├── diagrams/          # D2 diagram files (.d2, .svg)
-│   ├── README_DAGSTER.md  # Dagster usage guide
-│   └── DAGSTER_GRAPH.md   # Graph structure documentation
+│   └── README_DAGSTER.md  # Dagster usage and graph structure
 ├── data_exploration/      # Data exploration scripts and queries
 ├── project_parameters/    # Project requirements and specifications
 ├── planing/               # Planning documents
@@ -55,9 +54,9 @@ elk/
 
 ## Documentation
 
-- **Dagster Guide**: See `docs/README_DAGSTER.md`
-- **Graph Structure**: See `docs/DAGSTER_GRAPH.md`
-- **Data Diagrams**: See `docs/diagrams/` (D2 format)
+- **Dagster (graph, dimensions, run guide)**: `docs/README_DAGSTER.md`
+- **Dimension details and schemas**: `src/dimensions/README.md`
+- **Diagrams**: `docs/diagrams/` — current pipeline: `dimensions_current.d2` (regenerate SVG with `venv/bin/d2 docs/diagrams/dimensions_current.d2 docs/diagrams/dimensions_current.svg`)
 
 ## Development
 

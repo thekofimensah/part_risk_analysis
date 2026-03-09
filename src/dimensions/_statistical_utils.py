@@ -1,13 +1,15 @@
 """Statistical utilities for dimension calculations.
 
-Provides functions for handling sparse data, calculating confidence intervals,
-weighted estimates with effective sample size, gap-aware quality scoring,
-and other statistical operations needed for sophisticated dimension calculations.
+Provides functions for handling sparse data and dimension calculations:
 
-Section 1 (Sparse Data) improvements:
-- Weighted estimates with exponential decay and effective N in CIs.
-- Gap-aware recency penalty in quality score.
-- Adaptive minimum and low_precision confidence level.
+- effective_sample_size: Effective N for weighted data (sum w)^2 / sum(w^2).
+- weighted_mean_confidence_interval: Weighted mean and 95% CI using weights and effective N.
+- calculate_data_quality_score: 0-100 score from data density, sample size, recency, and
+  optional gap penalty (long gap between last two observations reduces score).
+- get_confidence_level: Maps num_months to "high" / "medium" / "low" / "low_precision" / "insufficient".
+- exponential_decay_weights: Recency weights (e.g. half-life 6 months) for time-weighted estimates.
+
+Used by consumption and other dimensions for sparse-data-aware estimates and CIs.
 """
 
 import logging
@@ -105,48 +107,6 @@ def weighted_mean_confidence_interval(
     return mean_val, lower, upper, std_error
 
 
-def calculate_confidence_interval(
-    values: pl.Series, confidence_level: float = 0.95
-) -> tuple[float | None, float | None, float | None]:
-    """Calculate confidence interval for a series of values.
-    
-    Uses standard error method: CI = mean ± z * SE, where SE = std / sqrt(n)
-    
-    Args:
-        values: Polars Series of numeric values.
-        confidence_level: Confidence level (default 0.95 for 95% CI).
-        
-    Returns:
-        Tuple of (mean, lower_bound, upper_bound). Returns (None, None, None) if insufficient data.
-    """
-    if values.is_empty() or values.null_count() == len(values):
-        return None, None, None
-    
-    # Filter out nulls
-    non_null = values.filter(values.is_not_null())
-    if len(non_null) < 2:
-        return None, None, None
-    
-    mean_val = non_null.mean()
-    std_val = non_null.std()
-    n = len(non_null)
-    
-    if std_val is None or mean_val is None or n < 2:
-        return None, None, None
-    
-    # Z-score for confidence level (approximate for 95% = 1.96)
-    z_scores = {0.90: 1.645, 0.95: 1.96, 0.99: 2.576}
-    z = z_scores.get(confidence_level, 1.96)
-    
-    # Standard error
-    se = std_val / (n ** 0.5)
-    
-    lower = mean_val - z * se
-    upper = mean_val + z * se
-    
-    return mean_val, lower, upper
-
-
 def calculate_data_quality_score(
     num_months_with_data: int,
     total_months_span: int,
@@ -159,7 +119,7 @@ def calculate_data_quality_score(
     - Data Density Score (0-50 points): Percentage of time period with data
     - Sample Size Score (0-30 points): Number of months with data (capped at 12 months)
     - Recency Score (0-20 points): How recent the last data point is
-    - Gap penalty (Section 1): Penalise long gaps between last two observations
+    - Gap penalty: Penalise long gaps between last two observations
       (stale or intermittent demand). Subtracts up to 15 points for large gaps.
 
     Args:
@@ -193,7 +153,7 @@ def calculate_data_quality_score(
         # If recency unknown, assume recent (full score)
         recency_score = 20.0
 
-    # Gap-aware recency (Section 1): penalise long gap between last two observations
+    # Gap-aware recency: penalise long gap between last two observations
     gap_penalty = 0.0
     if days_gap_between_last_two is not None and num_months_with_data >= 2:
         # Gap > 90 days: subtract up to 15 points; linear scale 0-90 days = 0 penalty, 90-365 = 15
@@ -231,43 +191,12 @@ def get_confidence_level(num_months: int, min_months: int = 3) -> str:
         return "low"
 
 
-def get_confidence_level_adaptive(
-    num_months: int,
-    min_months: int = 3,
-    global_sparse: bool = False,
-) -> str:
-    """Get confidence level with adaptive minimum (Section 1).
-
-    When global data is sparse, we still show an estimate for 1-2 months
-    but flag as low_precision instead of insufficient.
-
-    Args:
-        num_months: Number of months with data.
-        min_months: Minimum months for "low" or above.
-        global_sparse: If True, treat 1 to min_months-1 as low_precision
-            (still show estimate); if False, same as get_confidence_level.
-
-    Returns:
-        Confidence level string.
-    """
-    if num_months < 1:
-        return "insufficient"
-    if num_months < min_months:
-        return "low_precision"  # Estimate shown (with or without borrow strength)
-    elif num_months >= 12:
-        return "high"
-    elif num_months >= 6:
-        return "medium"
-    else:
-        return "low"
-
-
 def exponential_decay_weights(
     num_observations: int,
     half_life_months: float = 6.0,
     most_recent_first: bool = True,
 ) -> list[float]:
-    """Weights for recency-weighted estimates (Section 1).
+    """Weights for recency-weighted estimates.
 
     Weight for position i (0 = most recent if most_recent_first): decay^i
     where decay = 0.5^(1/half_life_months) so that weight halves every half_life_months.
@@ -293,89 +222,3 @@ def exponential_decay_weights(
     return weights
 
 
-def calculate_exponential_smoothing(
-    values: pl.Series, alpha: float = 0.3
-) -> float | None:
-    """Calculate exponentially weighted moving average.
-    
-    Gives more weight to recent values. Formula: EWMA = α * recent + (1-α) * historical
-    
-    Args:
-        values: Polars Series of numeric values (should be sorted chronologically).
-        alpha: Smoothing factor (0-1, higher = more weight to recent). Default 0.3.
-        
-    Returns:
-        Exponentially smoothed average, or None if insufficient data.
-    """
-    if values.is_empty() or values.null_count() == len(values):
-        return None
-    
-    non_null = values.filter(values.is_not_null()).to_list()
-    if len(non_null) < 2:
-        return None
-    
-    # Reverse to process from oldest to newest
-    non_null = list(reversed(non_null))
-    
-    # Initialize with first value
-    smoothed = non_null[0]
-    
-    # Apply exponential smoothing
-    for value in non_null[1:]:
-        smoothed = alpha * value + (1 - alpha) * smoothed
-    
-    return smoothed
-
-
-def detect_outliers_iqr(values: pl.Series, factor: float = 1.5) -> pl.Series:
-    """Detect outliers using Interquartile Range (IQR) method.
-    
-    Args:
-        values: Polars Series of numeric values.
-        factor: IQR factor (default 1.5, standard for moderate outliers).
-        
-    Returns:
-        Boolean Series indicating outliers (True = outlier).
-    """
-    if values.is_empty() or values.null_count() == len(values):
-        return pl.Series([False] * len(values))
-    
-    non_null = values.filter(values.is_not_null())
-    if len(non_null) < 4:  # Need at least 4 values for quartiles
-        return pl.Series([False] * len(values))
-    
-    q1 = non_null.quantile(0.25)
-    q3 = non_null.quantile(0.75)
-    iqr = q3 - q1
-    
-    if iqr is None or iqr == 0:
-        return pl.Series([False] * len(values))
-    
-    lower_bound = q1 - factor * iqr
-    upper_bound = q3 + factor * iqr
-    
-    return (values < lower_bound) | (values > upper_bound)
-
-
-def cap_outliers(values: pl.Series, percentile: float = 0.95) -> pl.Series:
-    """Cap outliers at specified percentile.
-    
-    Args:
-        values: Polars Series of numeric values.
-        percentile: Percentile to cap at (default 0.95 = 95th percentile).
-        
-    Returns:
-        Series with outliers capped.
-    """
-    if values.is_empty() or values.null_count() == len(values):
-        return values
-    
-    non_null = values.filter(values.is_not_null())
-    if len(non_null) == 0:
-        return values
-    
-    cap_value = non_null.quantile(percentile)
-    if cap_value is None:
-        return values
-    
-    return pl.when(values > cap_value).then(cap_value).otherwise(values)

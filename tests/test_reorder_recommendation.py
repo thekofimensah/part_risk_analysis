@@ -201,7 +201,7 @@ class TestReorderRecommendationBasic:
         assert result.schema["part_number"] == pl.Utf8
 
     def test_output_schema(self):
-        """Test that output has correct schema (Section 2-5: why_reorder, urgency_band, etc.)."""
+        """Test that output has correct schema (why_reorder, urgency_band, etc.)."""
         time_to_stockout_df = create_time_to_stockout_df(
             ["PART1"], ["LOC1"], [10.0], [False]
         )
@@ -219,8 +219,12 @@ class TestReorderRecommendationBasic:
             "location",
             "recommend_reorder",
             "why_reorder",
+            "needs_attention",
             "urgency_band",
             "urgency_score",
+            "severity_score",
+            "reorder_priority",
+            "backorder_dollar_value",
             "quantity_available",
             "total_availability",
             "days_to_stockout",
@@ -228,7 +232,6 @@ class TestReorderRecommendationBasic:
             "days_to_stockout_lower_95ci",
             "days_to_stockout_upper_95ci",
             "part_lead_time",
-            "lead_time_days",
             "gap_days_lead_minus_stockout",
             "consumption_units_per_day",
             "last_available_consumption_date",
@@ -246,6 +249,164 @@ class TestReorderRecommendationBasic:
         assert result["urgency_score"].dtype == pl.Float64
         assert result["urgency_score"].min() >= 0
         assert result["urgency_score"].max() <= 100
+
+    def test_needs_attention_false_without_coverage(self):
+        """Without po_coverage or expected_arrival, needs_attention is always False."""
+        time_to_stockout_df = create_time_to_stockout_df(
+            ["PART1"], ["LOC1"], [10.0], [False]
+        )
+        part_receipts_df = pl.DataFrame({
+            "PartNumber": ["PART1"],
+            "Location": ["LOC1"],
+            "PartLeadTime": ["15"],
+        })
+        result = calculate_reorder_recommendation(time_to_stockout_df, part_receipts_df)
+        assert "needs_attention" in result.columns
+        assert result["needs_attention"].sum() == 0
+        assert (result["needs_attention"] == False).all()
+
+    def test_needs_attention_true_when_po_coverage_marginal(self):
+        """When PO coverage is adequate but marginal, recommend_reorder=False and needs_attention=True."""
+        time_to_stockout_df = create_time_to_stockout_df(
+            ["PART1"], ["LOC1"], [10.0], [False]  # lead 15 > 10 → would recommend reorder
+        )
+        part_receipts_df = pl.DataFrame({
+            "PartNumber": ["PART1"],
+            "Location": ["LOC1"],
+            "PartLeadTime": ["15"],
+        })
+        po_coverage_df = pl.DataFrame({
+            "part_number": ["PART1"],
+            "location": ["LOC1"],
+            "coverage_adequate": [True],
+            "coverage_marginal": [True],
+        })
+        result = calculate_reorder_recommendation(
+            time_to_stockout_df,
+            part_receipts_df,
+            po_coverage_adequacy_df=po_coverage_df,
+        )
+        assert len(result) == 1
+        assert result["recommend_reorder"][0] is False
+        assert result["needs_attention"][0] is True
+
+    def test_needs_attention_true_when_expected_arrival_marginal(self):
+        """When expected arrival will_cover but marginal, needs_attention=True."""
+        time_to_stockout_df = create_time_to_stockout_df(
+            ["PART1"], ["LOC1"], [10.0], [False]
+        )
+        part_receipts_df = pl.DataFrame({
+            "PartNumber": ["PART1"],
+            "Location": ["LOC1"],
+            "PartLeadTime": ["15"],
+        })
+        expected_arrival_df = pl.DataFrame({
+            "part_number": ["PART1"],
+            "location": ["LOC1"],
+            "will_cover_demand": [True],
+            "coverage_marginal": [True],
+        })
+        result = calculate_reorder_recommendation(
+            time_to_stockout_df,
+            part_receipts_df,
+            expected_arrival_coverage_df=expected_arrival_df,
+        )
+        assert len(result) == 1
+        assert result["recommend_reorder"][0] is False
+        assert result["needs_attention"][0] is True
+
+    def test_needs_attention_false_when_covered_but_not_marginal(self):
+        """When covered and not marginal, needs_attention is False."""
+        time_to_stockout_df = create_time_to_stockout_df(
+            ["PART1"], ["LOC1"], [10.0], [False]
+        )
+        part_receipts_df = pl.DataFrame({
+            "PartNumber": ["PART1"],
+            "Location": ["LOC1"],
+            "PartLeadTime": ["15"],
+        })
+        po_coverage_df = pl.DataFrame({
+            "part_number": ["PART1"],
+            "location": ["LOC1"],
+            "coverage_adequate": [True],
+            "coverage_marginal": [False],
+        })
+        result = calculate_reorder_recommendation(
+            time_to_stockout_df,
+            part_receipts_df,
+            po_coverage_adequacy_df=po_coverage_df,
+        )
+        assert len(result) == 1
+        assert result["recommend_reorder"][0] is False
+        assert result["needs_attention"][0] is False
+
+    def test_backorder_dollar_value_propagated_when_severity_provided(self):
+        """When backorder_severity_df has backorder_dollar_value, it is propagated to output."""
+        time_to_stockout_df = create_time_to_stockout_df(
+            ["PART1"], ["LOC1"], [10.0], [False]
+        )
+        part_receipts_df = pl.DataFrame({
+            "PartNumber": ["PART1"],
+            "Location": ["LOC1"],
+            "PartLeadTime": ["15"],
+        })
+        backorder_severity_df = pl.DataFrame({
+            "part_number": ["PART1"],
+            "location": ["LOC1"],
+            "severity_score": [50.0],
+            "backorder_dollar_value": [2500.0],
+        })
+        result = calculate_reorder_recommendation(
+            time_to_stockout_df,
+            part_receipts_df,
+            backorder_severity_df=backorder_severity_df,
+        )
+        assert len(result) == 1
+        assert result["backorder_dollar_value"][0] == 2500.0
+        assert result["severity_score"][0] == 50.0
+
+    def test_backorder_dollar_value_zero_when_severity_not_provided(self):
+        """When backorder_severity_df is not provided, backorder_dollar_value is 0."""
+        time_to_stockout_df = create_time_to_stockout_df(
+            ["PART1"], ["LOC1"], [10.0], [False]
+        )
+        part_receipts_df = pl.DataFrame({
+            "PartNumber": ["PART1"],
+            "Location": ["LOC1"],
+            "PartLeadTime": ["15"],
+        })
+        result = calculate_reorder_recommendation(time_to_stockout_df, part_receipts_df)
+        assert len(result) == 1
+        assert result["backorder_dollar_value"][0] == 0.0
+
+    def test_needs_attention_requires_covered_and_marginal(self):
+        """needs_attention is True only when both covered and any_marginal (e.g. not when marginal but not covered)."""
+        time_to_stockout_df = create_time_to_stockout_df(
+            ["PART1", "PART2"], ["LOC1", "LOC1"], [10.0, 10.0], [False, False]
+        )
+        part_receipts_df = pl.DataFrame({
+            "PartNumber": ["PART1", "PART2"],
+            "Location": ["LOC1", "LOC1"],
+            "PartLeadTime": ["15", "15"],
+        })
+        # PART1: covered + marginal → needs_attention True
+        # PART2: not covered (adequate=False) but marginal True → still recommend_reorder, needs_attention False
+        po_coverage_df = pl.DataFrame({
+            "part_number": ["PART1", "PART2"],
+            "location": ["LOC1", "LOC1"],
+            "coverage_adequate": [True, False],
+            "coverage_marginal": [True, True],
+        })
+        result = calculate_reorder_recommendation(
+            time_to_stockout_df,
+            part_receipts_df,
+            po_coverage_adequacy_df=po_coverage_df,
+        )
+        assert len(result) == 2
+        part1 = result.filter(pl.col("part_number") == "PART1").to_dicts()[0]
+        part2 = result.filter(pl.col("part_number") == "PART2").to_dicts()[0]
+        assert part1["recommend_reorder"] is False and part1["needs_attention"] is True
+        assert part2["recommend_reorder"] is True and part2["needs_attention"] is False
 
 
 @pytest.mark.integration
@@ -283,6 +444,7 @@ class TestReorderRecommendationIntegration:
         assert "quantity_available" in result.columns
         assert "part_lead_time" in result.columns
         assert "days_to_stockout" in result.columns
+        assert "backorder_dollar_value" in result.columns
 
         # Verify urgency scores are in valid range
         if len(result.filter(pl.col("recommend_reorder"))) > 0:

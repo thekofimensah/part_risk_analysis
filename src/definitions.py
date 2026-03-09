@@ -5,7 +5,6 @@ from dagster import Definitions, load_assets_from_modules
 from src.assets import (
     backorder_impact_severity_assets,
     consumption_assets,
-    consumption_velocity_assets,
     expected_arrival_coverage_assets,
     location_priority_assets,
     parts_out_of_stock_assets,
@@ -21,7 +20,6 @@ all_assets = load_assets_from_modules(
     [
         raw_data_assets,
         consumption_assets,
-        consumption_velocity_assets,
         time_to_stockout_assets,
         parts_out_of_stock_assets,
         location_priority_assets,

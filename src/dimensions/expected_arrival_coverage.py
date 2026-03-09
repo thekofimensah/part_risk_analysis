@@ -8,6 +8,15 @@ Design Rationale:
 - Focuses on expected arrivals (from PurchaseOrderDetails) rather than outstanding POs,
   providing visibility into scheduled inventory.
 - Location-specific because arrival dates, quantities, and consumption rates vary by location.
+
+Coverage marginal (coverage_marginal):
+  True when coverage_ratio is in [0.95, 1.05]. This flags "barely covered" or "barely short"
+  situations where small changes in demand or arrival quantity can flip the outcome (covered vs
+  not). Downstream (e.g. reorder recommendation) can treat these differently from clearly
+  adequate (ratio >> 1) or clearly short (ratio << 1).
+  Example: ratio = 1.02 → will_cover_demand True but coverage_marginal True → "covered but
+  tight; monitor or top up." Example: ratio = 0.98 → will_cover_demand False, coverage_marginal
+  True → "slightly short; small increase in order or earlier arrival could fix."
 """
 
 import logging
@@ -22,6 +31,7 @@ def calculate_expected_arrival_coverage(
     time_to_stockout_df: pl.DataFrame,
     sales_backorders_df: pl.DataFrame,
     consumption_df: pl.DataFrame,
+    supplier_reliability_df: pl.DataFrame | None = None,
 ) -> pl.DataFrame:
     """Calculate expected arrival coverage per part per location.
     
@@ -52,6 +62,10 @@ def calculate_expected_arrival_coverage(
             Expected columns: part_number, location, avg_daily_consumption,
             avg_daily_consumption_lower_95ci, avg_daily_consumption_upper_95ci,
             data_quality_score, confidence_level, has_sufficient_data.
+        supplier_reliability_df: Optional DataFrame from supplier_reliability_per_location.
+            When provided, reliability_score (0-100) per part-location is used to widen
+            consumption uncertainty: lower reliability → more conservative "will cover"
+            check (effective_consumption_upper_95ci = upper_95ci * (2 - reliability/100)).
             
     Returns:
         Polars DataFrame with columns:
@@ -64,7 +78,7 @@ def calculate_expected_arrival_coverage(
             - consumption_until_arrival_lower_95ci: Lower bound of 95% CI (worst case)
             - consumption_until_arrival_upper_95ci: Upper bound of 95% CI (best case)
             - coverage_ratio: Ratio of arrival quantity to consumption (>=1.0 = will cover)
-            - coverage_marginal: True when ratio in [0.95, 1.05] (Section 3: nonlinear risk near 1.0)
+            - coverage_marginal: True when ratio in [0.95, 1.05]. See module docstring for explanation and examples.
             - consumption_data_quality_score: Data quality score (0-100) from consumption dimension
             - consumption_confidence_level: Confidence level ("high", "medium", "low", "insufficient")
             - has_sufficient_consumption_data: Boolean indicating if consumption has sufficient data (≥3 months)
@@ -81,6 +95,7 @@ def calculate_expected_arrival_coverage(
                 "consumption_until_arrival": pl.Float64,
                 "consumption_until_arrival_lower_95ci": pl.Float64,
                 "consumption_until_arrival_upper_95ci": pl.Float64,
+                "effective_consumption_upper_95ci": pl.Float64,
                 "coverage_ratio": pl.Float64,
                 "coverage_marginal": pl.Boolean,
                 "consumption_data_quality_score": pl.Float64,
@@ -236,7 +251,25 @@ def calculate_expected_arrival_coverage(
         ]
     )
     
-    # Calculate coverage ratio
+    # Optional: join supplier reliability to widen consumption uncertainty (arrival risk)
+    if supplier_reliability_df is not None and not supplier_reliability_df.is_empty() and "reliability_score" in supplier_reliability_df.columns:
+        rel_agg = supplier_reliability_df.group_by(["part_number", "location"]).agg(
+            pl.col("reliability_score").mean().alias("reliability_score")
+        )
+        result = result.join(rel_agg, on=["part_number", "location"], how="left")
+        result = result.with_columns(pl.col("reliability_score").fill_null(100.0))
+    else:
+        result = result.with_columns(pl.lit(100.0).alias("reliability_score"))
+
+    # Effective upper bound: widen consumption uncertainty when supplier reliability is low (factor 2 - reliability/100)
+    result = result.with_columns(
+        (
+            pl.col("consumption_until_arrival_upper_95ci")
+            * (2.0 - pl.col("reliability_score") / 100.0)
+        ).alias("effective_consumption_upper_95ci")
+    )
+
+    # Calculate coverage ratio (point estimate, for display)
     result = result.with_columns(
         [
             pl.when(pl.col("consumption_until_arrival") > 0)
@@ -246,15 +279,12 @@ def calculate_expected_arrival_coverage(
         ]
     )
     
-    # Determine if arrivals will cover demand
-    # Will cover if:
-    # - Coverage ratio >= 1.0
-    # - Days until arrival is positive
-    # - Not already out of stock (days_to_stockout is positive or None)
+    # Determine if arrivals will cover demand (use effective_consumption_upper for reliability-adjusted uncertainty)
+    # Will cover if: arrival_quantity >= effective_consumption_upper_95ci (conservative when reliability low)
     result = result.with_columns(
         [
             (
-                (pl.col("coverage_ratio") >= 1.0)
+                (pl.col("arrival_quantity").fill_null(0) >= pl.col("effective_consumption_upper_95ci"))
                 & (pl.col("days_until_arrival").is_not_null())
                 & (pl.col("days_until_arrival") > 0)
                 & (
@@ -262,7 +292,7 @@ def calculate_expected_arrival_coverage(
                     | (pl.col("days_to_stockout") > 0)
                 )
             ).alias("will_cover_demand"),
-            # Section 3: marginal when ratio near 1.0 (nonlinear risk)
+            # Marginal when ratio near 1.0 (nonlinear risk)
             (
                 (pl.col("coverage_ratio") >= 0.95)
                 & (pl.col("coverage_ratio") <= 1.05)
@@ -281,6 +311,7 @@ def calculate_expected_arrival_coverage(
         pl.col("consumption_until_arrival").fill_null(0.0),
         pl.col("consumption_until_arrival_lower_95ci").fill_null(pl.col("consumption_until_arrival")),
         pl.col("consumption_until_arrival_upper_95ci").fill_null(pl.col("consumption_until_arrival")),
+        pl.col("effective_consumption_upper_95ci").fill_null(pl.col("consumption_until_arrival")),
         pl.col("coverage_ratio").fill_null(0.0),
         pl.col("will_cover_demand").fill_null(False),
         pl.col("coverage_marginal").fill_null(False),
@@ -315,6 +346,7 @@ def calculate_expected_arrival_coverage(
             "consumption_until_arrival",
             "consumption_until_arrival_lower_95ci",
             "consumption_until_arrival_upper_95ci",
+            "effective_consumption_upper_95ci",
             "coverage_ratio",
             "coverage_marginal",
             "consumption_data_quality_score",

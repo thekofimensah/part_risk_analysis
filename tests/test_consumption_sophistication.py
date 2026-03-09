@@ -129,7 +129,7 @@ class TestDataQualityScores:
         result = calculate_consumption_per_part_location(df)
         
         row = result.row(0, named=True)
-        # Section 1: 1-2 months yield low_precision (estimate still shown, optionally with borrow strength)
+        # 1-2 months yield low_precision (estimate still shown, optionally with borrow strength)
         assert row["confidence_level"] == "low_precision"
         assert row["has_sufficient_data"] is False
         assert row["data_quality_score"] < 50
@@ -166,7 +166,7 @@ class TestConsumptionBackwardCompatibility:
             assert col in result.columns, f"Missing original column: {col}"
 
     def test_avg_daily_consumption_and_full_period(self):
-        """Test that full-period average is preserved; avg_daily_consumption may be weighted (Section 1)."""
+        """Test that full-period average is preserved; avg_daily_consumption may be weighted."""
         df = pl.DataFrame({
             "Date": ["2023-01-31", "2023-02-28"],
             "PartNumber": ["PART1"] * 2,
@@ -179,7 +179,7 @@ class TestConsumptionBackwardCompatibility:
         
         row = result.row(0, named=True)
         expected_full_period = row["total_quantity"] / row["total_days"]
-        assert abs(row["avg_daily_consumption_full_period"] - expected_full_period) < 0.001
+        assert abs(row["avg_daily_consumption_no_decay"] - expected_full_period) < 0.001
         assert row["avg_daily_consumption"] > 0
 
 
@@ -207,7 +207,7 @@ class TestConsumptionEdgeCases:
             "total_days",
             "avg_daily_consumption",
             "recent_avg_daily_consumption",
-            "avg_daily_consumption_full_period",
+            "avg_daily_consumption_no_decay",
             "avg_daily_consumption_lower_95ci",
             "avg_daily_consumption_upper_95ci",
             "consumption_std_error",
@@ -218,6 +218,10 @@ class TestConsumptionEdgeCases:
             "confidence_level",
             "has_sufficient_data",
             "used_borrow_strength",
+            "consumption_trend",
+            "trend_slope",
+            "trend_confidence",
+            "demand_shift",
         ]
         assert set(result.columns) == set(expected_columns)
 
@@ -235,7 +239,7 @@ class TestConsumptionEdgeCases:
         
         row = result.row(0, named=True)
         assert row["has_sufficient_data"] is False
-        assert row["confidence_level"] == "low_precision"  # Section 1
+        assert row["confidence_level"] == "low_precision"
         assert row["avg_daily_consumption_lower_95ci"] == row["avg_daily_consumption"]
 
     def test_multiple_part_locations(self):

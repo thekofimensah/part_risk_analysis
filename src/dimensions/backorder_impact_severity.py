@@ -1,6 +1,11 @@
 """Calculate backorder impact severity dimension.
 
-Calculates severity of backorders based on dollar value, customer type, and fill rate per location.
+Calculates severity of backorders based on dollar value, customer type, fill rate,
+and location priority. When location_priority is provided, the same backorder dollar
+amount is weighted higher at higher-priority locations (priority as input to severity).
+
+Alternative design (suggested improvement): use severity as input to priority instead
+(e.g. "locations with high backorder severity get higher priority"). See docs/SUGGESTED_IMPROVEMENTS.md.
 """
 
 import logging
@@ -10,7 +15,10 @@ import polars as pl
 LOGGER = logging.getLogger(__name__)
 
 
-def calculate_backorder_impact_severity(sales_backorders_df: pl.DataFrame) -> pl.DataFrame:
+def calculate_backorder_impact_severity(
+    sales_backorders_df: pl.DataFrame,
+    location_priority_df: pl.DataFrame | None = None,
+) -> pl.DataFrame:
     """Calculate backorder impact severity per part per location.
     
     Calculates severity score based on:
@@ -18,11 +26,16 @@ def calculate_backorder_impact_severity(sales_backorders_df: pl.DataFrame) -> pl
     - Customer type (different customer types have different impact)
     - Order fill rate (lower = higher severity)
     - Quantity backordered (magnitude of shortage)
+    - Location priority (optional): when provided, same dollar amount is weighted
+      higher at higher-priority locations (severity_score scaled by 0.7 + 0.3 * priority_score/100).
     
     Args:
         sales_backorders_df: Polars DataFrame from raw_sales_backorders asset.
             Expected columns: PartNumber, Location, BackOrderDollarAmount, CustomerType,
             OrderFillRate, QuantityBackOrdered.
+        location_priority_df: Optional DataFrame from location_priority dimension.
+            When provided, must have columns part_number, location, priority_score (0-100).
+            Used to weight severity by location priority (higher priority → higher severity).
             
     Returns:
         Polars DataFrame with columns:
@@ -133,13 +146,31 @@ def calculate_backorder_impact_severity(sales_backorders_df: pl.DataFrame) -> pl
         ]
     )
     
-    # Rename and select final columns
+    # Rename for join
     result = result.with_columns(
         [
             pl.col("PartNumber").alias("part_number"),
             pl.col("Location").alias("location"),
         ]
-    ).select(
+    )
+    
+    # Weight severity by location priority when provided (priority as input to severity)
+    if location_priority_df is not None and not location_priority_df.is_empty() and "priority_score" in location_priority_df.columns:
+        result = result.join(
+            location_priority_df.select(["part_number", "location", "priority_score"]),
+            on=["part_number", "location"],
+            how="left",
+        )
+        # Scale severity: 0.7 + 0.3 * (priority_score/100) so high-priority locations get full severity
+        result = result.with_columns(
+            (
+                pl.col("severity_score")
+                * (0.7 + 0.3 * pl.col("priority_score").fill_null(50) / 100.0)
+            ).clip(0, 100).alias("severity_score")
+        )
+        result = result.drop("priority_score")
+    
+    result = result.select(
         [
             "part_number",
             "location",

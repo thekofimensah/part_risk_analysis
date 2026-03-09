@@ -131,8 +131,12 @@ def calculate_consumption_per_part_location(
             - data_quality_score: Data quality score (0-100, higher = more reliable)
             - confidence_level: Confidence level ("high", "medium", "low", "low_precision", "insufficient")
             - has_sufficient_data: Boolean indicating if sufficient data exists (≥3 months)
-            - avg_daily_consumption_full_period: Full-period average (total_quantity/total_days) for reference
-            - used_borrow_strength: True when estimate used part/location priors for <3 months (Section 1)
+            - avg_daily_consumption_no_decay: Full-period average without recency decay (total_quantity/total_days); reference only; main estimate uses decay in avg_daily_consumption
+            - used_borrow_strength: True when estimate used part/location priors for <3 months (sparse data)
+            - consumption_trend: "increasing", "decreasing", "stable", or "insufficient_data" (from recent vs previous 3-month averages, 10% threshold)
+            - trend_slope: Approximate slope (units/month); positive=increasing, negative=decreasing
+            - trend_confidence: "high" (≥6 months), "medium" (4-5), "low" (2-3), "insufficient" (<2)
+            - demand_shift: True when recent 3-month mean deviates from historical mean beyond 2× or 0.5×
     """
     if sales_history_df.is_empty():
         LOGGER.warning("Empty sales_history DataFrame provided")
@@ -152,9 +156,13 @@ def calculate_consumption_per_part_location(
                 "data_quality_score": pl.Float64,
                 "confidence_level": pl.Utf8,
                 "has_sufficient_data": pl.Boolean,
-                "avg_daily_consumption_full_period": pl.Float64,
+                "avg_daily_consumption_no_decay": pl.Float64,
                 "recent_avg_daily_consumption": pl.Float64,
                 "used_borrow_strength": pl.Boolean,
+                "consumption_trend": pl.Utf8,
+                "trend_slope": pl.Float64,
+                "trend_confidence": pl.Utf8,
+                "demand_shift": pl.Boolean,
             }
         )
     
@@ -180,7 +188,7 @@ def calculate_consumption_per_part_location(
                 "total_quantity": pl.Int64,
                 "total_days": pl.Int64,
                 "avg_daily_consumption": pl.Float64,
-                "avg_daily_consumption_full_period": pl.Float64,
+                "avg_daily_consumption_no_decay": pl.Float64,
                 "avg_daily_consumption_lower_95ci": pl.Float64,
                 "avg_daily_consumption_upper_95ci": pl.Float64,
                 "consumption_std_error": pl.Float64,
@@ -192,6 +200,10 @@ def calculate_consumption_per_part_location(
                 "has_sufficient_data": pl.Boolean,
                 "recent_avg_daily_consumption": pl.Float64,
                 "used_borrow_strength": pl.Boolean,
+                "consumption_trend": pl.Utf8,
+                "trend_slope": pl.Float64,
+                "trend_confidence": pl.Utf8,
+                "demand_shift": pl.Boolean,
             }
         )
     
@@ -244,14 +256,14 @@ def calculate_consumption_per_part_location(
                 pairs_list = [(s["Date"], float(s["monthly_quantity"])) for s in date_qty_pairs if s.get("Date") and s.get("monthly_quantity") is not None]
         pairs_list.sort(key=lambda x: x[0])
 
-        # Gap between last two observations (Section 1: gap-aware recency)
+        # Gap between last two observations (gap-aware recency)
         days_gap_between_last_two: int | None = None
         if len(pairs_list) >= 2:
             d1 = datetime.strptime(pairs_list[-2][0], "%Y-%m-%d").date()
             d2 = datetime.strptime(pairs_list[-1][0], "%Y-%m-%d").date()
             days_gap_between_last_two = (d2 - d1).days
 
-        # Daily rate per month and exponential decay weights (Section 1: weighted estimates)
+        # Daily rate per month and exponential decay weights (weighted estimates)
         daily_rates: list[float] = []
         for date_str, qty in pairs_list:
             days_in_mo = calculate_days_in_month(date_str)
@@ -282,7 +294,7 @@ def calculate_consumption_per_part_location(
             upper_ci = full_period_avg
             std_error = 0.0
 
-        # Section 2: recent_avg_daily_consumption (last 3 months)
+        # recent_avg_daily_consumption (last 3 months)
         recent_avg_daily_consumption: float | None = None
         if len(pairs_list) >= 1:
             last_n = min(3, len(pairs_list))
@@ -292,7 +304,43 @@ def calculate_consumption_per_part_location(
             if recent_days > 0:
                 recent_avg_daily_consumption = recent_qty / recent_days
 
-        # Data quality score with gap-aware recency (Section 1)
+        # Trend (from consumption velocity): increasing/decreasing/stable, slope, confidence, demand_shift
+        quantities = [q for _, q in pairs_list]
+        consumption_trend = "insufficient_data"
+        trend_slope_val: float = 0.0
+        trend_confidence = "insufficient" if num_months < 2 else "low"
+        demand_shift = False
+        if num_months >= 2:
+            if num_months >= 6:
+                trend_confidence = "high"
+            elif num_months >= 4:
+                trend_confidence = "medium"
+            if num_months >= 3:
+                recent_avg_mo = sum(quantities[-3:]) / 3.0
+                if num_months >= 6:
+                    previous_avg_mo = sum(quantities[-6:-3]) / 3.0
+                elif num_months > 3:
+                    previous_avg_mo = sum(quantities[:-3]) / (num_months - 3)
+                else:
+                    previous_avg_mo = float(quantities[0])
+                trend_slope_val = (recent_avg_mo - previous_avg_mo) / 3.0
+                if recent_avg_mo > previous_avg_mo * 1.1:
+                    consumption_trend = "increasing"
+                elif recent_avg_mo < previous_avg_mo * 0.9:
+                    consumption_trend = "decreasing"
+                else:
+                    consumption_trend = "stable"
+                historical_avg_mo = total_quantity / num_months if num_months else 0.0
+                if historical_avg_mo > 0:
+                    ratio = recent_avg_mo / historical_avg_mo
+                    demand_shift = ratio >= 2.0 or ratio <= 0.5
+            else:
+                consumption_trend = "stable"
+                recent_avg_mo = float(quantities[-1])
+                previous_avg_mo = float(quantities[0])
+                trend_slope_val = (recent_avg_mo - previous_avg_mo) / 3.0
+
+        # Data quality score with gap-aware recency
         total_months_span = total_days / 30.44
         last_date_obj = datetime.strptime(last_date, "%Y-%m-%d").date()
         days_since_last = (datetime.now().date() - last_date_obj).days
@@ -313,7 +361,7 @@ def calculate_consumption_per_part_location(
             "total_days": total_days,
             "avg_daily_consumption": avg_daily_consumption,
             "recent_avg_daily_consumption": recent_avg_daily_consumption,
-            "avg_daily_consumption_full_period": full_period_avg,
+            "avg_daily_consumption_no_decay": full_period_avg,
             "avg_daily_consumption_lower_95ci": lower_ci,
             "avg_daily_consumption_upper_95ci": upper_ci,
             "consumption_std_error": std_error,
@@ -324,11 +372,15 @@ def calculate_consumption_per_part_location(
             "confidence_level": confidence_level,
             "has_sufficient_data": has_sufficient_data,
             "used_borrow_strength": False,
+            "consumption_trend": consumption_trend,
+            "trend_slope": trend_slope_val,
+            "trend_confidence": trend_confidence,
+            "demand_shift": demand_shift,
         })
 
     result = pl.DataFrame(result_rows)
 
-    # Borrow strength (Section 1): part-level and location-level priors for <3 months
+    # Borrow strength: part-level and location-level priors for <3 months
     part_prior: dict[str, float] = {}
     location_prior: dict[str, float] = {}
     sufficient = result.filter(pl.col("num_months") >= 3)
@@ -374,7 +426,7 @@ def calculate_consumption_per_part_location(
         pl.col("recent_avg_daily_consumption").fill_null(pl.col("avg_daily_consumption"))
     )
 
-    # Select and sort final columns (Section 1 + Section 2 recent_avg)
+    # Select and sort final columns
     result = result.select([
         "part_number",
         "location",
@@ -382,7 +434,7 @@ def calculate_consumption_per_part_location(
         "total_days",
         "avg_daily_consumption",
         "recent_avg_daily_consumption",
-        "avg_daily_consumption_full_period",
+        "avg_daily_consumption_no_decay",
         "avg_daily_consumption_lower_95ci",
         "avg_daily_consumption_upper_95ci",
         "consumption_std_error",
@@ -393,6 +445,10 @@ def calculate_consumption_per_part_location(
         "confidence_level",
         "has_sufficient_data",
         "used_borrow_strength",
+        "consumption_trend",
+        "trend_slope",
+        "trend_confidence",
+        "demand_shift",
     ]).sort(["part_number", "location"])
     
     LOGGER.info(

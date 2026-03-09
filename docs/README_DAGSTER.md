@@ -69,7 +69,7 @@ Identifies which parts are currently out of stock (QuantityAvailable <= 0) at an
 
 **Details:** See `src/dimensions/README.md` for full documentation.
 
-#### 4. Consumption Velocity (`consumption_velocity`)
+#### 4. Consumption (includes trend; former consumption_velocity merged)
 
 Monthly consumption rate and trend (increasing/decreasing) per location.
 
@@ -96,10 +96,11 @@ Priority score based on backorder dollar value, customer type, and order fill ra
 
 #### 6. Backorder Impact Severity (`backorder_impact_severity`)
 
-Severity of backorders based on dollar value, customer type, and fill rate per location.
+Severity of backorders based on dollar value, customer type, and fill rate per location. When `location_priority` is provided, the same backorder dollar amount is weighted by location priority (higher-priority locations get higher severity).
 
 **Input:**
 - `raw_sales_backorders`: Backorder data
+- `location_priority`: Priority score per part-location (used to weight severity when available)
 
 **Output:**
 - DataFrame with columns: `part_number`, `location`, `severity_score`, `backorder_dollar_value`, `customer_type`, `fill_rate`, `quantity_backordered`
@@ -122,16 +123,19 @@ Supplier performance metrics (lead time variance, on-time delivery rate) per par
 
 #### 8. Reorder Recommendation (`reorder_recommendation`)
 
-Recommends reorder when PartLeadTime > time_to_stockout per part per location.
+Recommends reorder when PartLeadTime > time_to_stockout per part per location. Uses PO coverage and expected arrival coverage so covered part-locations do not get recommend_reorder; uses backorder severity for prioritization (reorder_priority = 0.6*urgency_score + 0.4*severity_score).
 
 **Note:** Location information is preserved from `time_to_stockout` dimension even when `part_receipts` data doesn't have Location column. Lead times are joined on part_number, then location is preserved from time_to_stockout.
 
 **Input:**
 - `time_to_stockout`: Time to stockout dimension
 - `raw_part_receipts`: Lead time data
+- `po_coverage_adequacy`: Coverage adequate/marginal
+- `expected_arrival_coverage`: Will arrivals cover demand
+- `backorder_impact_severity`: Severity score for prioritization
 
 **Output:**
-- DataFrame with columns: `part_number`, `location`, `recommend_reorder`, `time_to_stockout`, `part_lead_time`, `urgency_score`
+- DataFrame with columns: `part_number`, `location`, `recommend_reorder`, `needs_attention`, `time_to_stockout`, `part_lead_time`, `urgency_score`, `severity_score`, `reorder_priority`, `backorder_dollar_value`
 
 **Details:** See `src/dimensions/README.md` for full documentation.
 
@@ -154,15 +158,16 @@ Checks if existing PO covers demand gap until arrival per part per location.
 
 #### 10. Expected Arrival Coverage (`expected_arrival_coverage`)
 
-Checks if expected PO arrivals will cover demand between now and arrival per part per location.
+Checks if expected PO arrivals will cover demand between now and arrival per part per location. Uses supplier reliability to widen effective consumption upper bound when suppliers are unreliable.
 
 **Input:**
 - `time_to_stockout`: Time to stockout dimension
 - `raw_sales_backorders`: Expected arrival dates and quantities
 - `consumption_per_part_location`: Consumption rates
+- `supplier_reliability_per_location`: Reliability score (optional; widens uncertainty when low)
 
 **Output:**
-- DataFrame with columns: `part_number`, `location`, `will_cover_demand`, `days_until_arrival`, `arrival_quantity`, `consumption_until_arrival`, `coverage_ratio`
+- DataFrame with columns: `part_number`, `location`, `will_cover_demand`, `days_until_arrival`, `arrival_quantity`, `consumption_until_arrival`, `effective_consumption_upper_95ci`, `coverage_ratio`
 
 **Details:** See `src/dimensions/README.md` for full documentation.
 
@@ -206,7 +211,7 @@ To add a new dimension:
    - A dataclass for the record type
    - A `calculate_*` function that takes input documents and returns records
 
-2. Create an asset in `src/assets/dimension_assets.py` that:
+2. Create an asset in `src/assets/` (e.g. a new `*_assets.py` module) that:
    - Uses the calculation function
    - Converts records to Polars DataFrame
    - Defines dependencies on other assets
@@ -224,15 +229,14 @@ Dimensions build on each other:
 **Current dependency chain:**
 ```
 raw_sales_history → consumption_per_part_location
-raw_sales_history → consumption_velocity
 raw_qoh_history → parts_out_of_stock
 raw_qoh_history + consumption_per_part_location → time_to_stockout
 raw_sales_backorders → location_priority (uses parts_out_of_stock)
-raw_sales_backorders → backorder_impact_severity
+raw_sales_backorders + location_priority → backorder_impact_severity
 raw_part_receipts → supplier_reliability_per_location
-time_to_stockout + raw_part_receipts → reorder_recommendation
-time_to_stockout + raw_sales_backorders + raw_part_receipts + consumption_per_part_location → po_coverage_adequacy
-time_to_stockout + raw_sales_backorders + consumption_per_part_location → expected_arrival_coverage
+time_to_stockout + raw_sales_backorders + consumption_per_part_location + supplier_reliability_per_location → expected_arrival_coverage
+time_to_stockout + raw_sales_backorders + raw_part_receipts + consumption_per_part_location + supplier_reliability_per_location → po_coverage_adequacy
+time_to_stockout + raw_part_receipts + po_coverage_adequacy + expected_arrival_coverage + backorder_impact_severity → reorder_recommendation
 ```
 
 See `src/dimensions/README.md` for detailed dimension documentation.

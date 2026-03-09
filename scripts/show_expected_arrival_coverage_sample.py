@@ -66,8 +66,21 @@ def main():
     time_to_stockout_df = calculate_time_to_stockout(qoh_df, consumption_df)
     print(f"✓ Calculated time to stockout for {len(time_to_stockout_df):,} part-location combinations")
     
+    supplier_reliability_df = None
+    try:
+        part_receipts_df = load_raw_data("part_receipts")
+        from src.dimensions.supplier_reliability_per_location import (
+            calculate_supplier_reliability_per_location,
+        )
+        supplier_reliability_df = calculate_supplier_reliability_per_location(part_receipts_df)
+        print(f"✓ Computed supplier_reliability for {len(supplier_reliability_df):,} rows (optional uncertainty widening)")
+    except FileNotFoundError:
+        pass
+
     print("\nCalculating expected_arrival_coverage dimension...")
-    result = calculate_expected_arrival_coverage(time_to_stockout_df, backorders_df, consumption_df)
+    result = calculate_expected_arrival_coverage(
+        time_to_stockout_df, backorders_df, consumption_df, supplier_reliability_df=supplier_reliability_df
+    )
     print(f"✓ Calculated expected arrival coverage for {len(result):,} part-location combinations")
     
     print("\n" + "=" * 100)
@@ -105,6 +118,10 @@ def main():
     print(f"  Will cover demand: {len(will_cover):,} ({len(will_cover)/len(result)*100:.1f}%)")
     print(f"  Will not cover demand: {len(will_not_cover):,} ({len(will_not_cover)/len(result)*100:.1f}%)")
     print(f"  No expected arrivals: {len(no_arrivals):,} ({len(no_arrivals)/len(result)*100:.1f}%)")
+    if "coverage_marginal" in result.columns:
+        marginal = result.filter(result["coverage_marginal"])
+        if len(marginal) > 0:
+            print(f"  Coverage marginal (ratio in [0.95, 1.05]): {len(marginal):,}")
     
     if len(result) > 0:
         print(f"\nArrival quantity statistics:")

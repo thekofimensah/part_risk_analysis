@@ -1,6 +1,8 @@
 """Show sample data from backorder_impact_severity dimension.
 
 All calculations are per part per location (location-specific).
+Severity is weighted by location_priority when available (same dollar amount
+matters more at higher-priority locations).
 """
 
 import sys
@@ -13,6 +15,8 @@ sys.path.insert(0, str(project_root))
 import polars as pl
 
 from src.dimensions.backorder_impact_severity import calculate_backorder_impact_severity
+from src.dimensions.location_priority import calculate_location_priority
+from src.dimensions.parts_out_of_stock import calculate_parts_out_of_stock
 from src.exploration import load_raw_data
 
 
@@ -28,9 +32,18 @@ def main():
         print("\nPlease materialize raw_sales_backorders first:")
         print("  dagster asset materialize -f src/definitions.py --select raw_sales_backorders")
         return 1
-    
+
+    location_priority_df = None
+    try:
+        qoh_df = load_raw_data("qoh_history")
+        parts_out_of_stock_df = calculate_parts_out_of_stock(qoh_df)
+        location_priority_df = calculate_location_priority(backorders_df, parts_out_of_stock_df)
+        print(f"✓ Computed location_priority for severity weighting ({len(location_priority_df):,} rows)")
+    except FileNotFoundError:
+        print("⚠ qoh_history not found; severity computed without location_priority weighting")
+
     print("\nCalculating backorder_impact_severity dimension...")
-    result = calculate_backorder_impact_severity(backorders_df)
+    result = calculate_backorder_impact_severity(backorders_df, location_priority_df)
     print(f"✓ Calculated severity for {len(result):,} part-location combinations")
     
     print("\n" + "=" * 100)
